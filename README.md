@@ -294,7 +294,7 @@ To use a different stacks directory or port, generate a compose file with the [i
 curl "https://dockge.kuma.pet/compose.yaml?port=5001&stacksPath=/opt/docker/stacks" --output compose.yaml
 ```
 
-Then set its `image:` to `ghcr.io/ext745/dockge:2.13.0` (the generator uses the upstream image). To run Dockge as a regular user, add under `environment:` (see [Running as a regular user](#runtime); without `DOCKGE_DROP_ROOT`, Dockge stays root and `PUID`/`PGID` only set the owner of the files it writes):
+Then set its `image:` to `ghcr.io/ext745/dockge:2.13.1` (the generator uses the upstream image). To run Dockge as a regular user, add under `environment:` (see [Running as a regular user](#runtime); without `DOCKGE_DROP_ROOT`, Dockge stays root and `PUID`/`PGID` only set the owner of the files it writes):
 
 ```yaml
       - PUID=1000
@@ -309,7 +309,7 @@ Save this as `/opt/docker/dockge/compose.yaml` (create the folders first: `sudo 
 ```yaml
 services:
   dockge:
-    image: ghcr.io/ext745/dockge:2.13.0
+    image: ghcr.io/ext745/dockge:2.13.1
     restart: unless-stopped
     ports:
       - 5001:5001
@@ -495,7 +495,7 @@ Back up first (`docker compose stop dockge`, then copy `compose.yaml` and the da
 
 ## How to Update
 
-The compose file pins a release (`ghcr.io/ext745/dockge:2.13.0`) so an update never happens by surprise.
+The compose file pins a release (`ghcr.io/ext745/dockge:2.13.1`) so an update never happens by surprise.
 
 ### One-line update
 
