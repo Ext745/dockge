@@ -1,7 +1,7 @@
 <template>
     <div>
-        <div class="my-3">
-            <p class="note">{{ $t("registryLoginsNote") }}</p>
+        <div class="shadow-box big-padding my-4">
+            <div class="form-text mb-3">{{ $t("registryLoginsNote") }}</div>
 
             <div v-if="$root.agentCount > 1" class="mb-3">
                 <select class="form-select w-auto" :aria-label="$tc('dockgeAgent', 1)" :value="endpoint" @change="changeEndpoint($event.target.value)">
@@ -16,13 +16,13 @@
             </div>
 
             <div v-else-if="info">
-                <div class="note mb-2">
+                <div class="form-text mb-2">
                     {{ $t("registryLoginsFile", [ info.configDir + "/config.json" ]) }}
                 </div>
-                <div v-if="info.source === 'data'" class="note mb-2">{{ $t("registryLoginsDataNote") }}</div>
+                <div v-if="info.source === 'data'" class="form-text mb-2">{{ $t("registryLoginsDataNote") }}</div>
                 <div v-if="!info.writable" class="alert alert-warning">{{ $t("registryLoginsReadOnly") }}</div>
 
-                <div v-if="info.logins.length === 0" class="note my-3">{{ $t("noRegistryLogins") }}</div>
+                <div v-if="info.logins.length === 0" class="form-text my-3">{{ $t("noRegistryLogins") }}</div>
 
                 <div v-for="item in info.logins" :key="item.registry" class="target-item">
                     <div class="target-text">
@@ -42,7 +42,7 @@
                 </button>
             </div>
 
-            <form v-if="form" class="shadow-box form-box mt-3" autocomplete="off" @submit.prevent="save">
+            <form v-if="form" class="form-box mt-3" autocomplete="off" @submit.prevent="save">
                 <div class="mb-3">
                     <label for="registryHost" class="form-label">{{ $t("registryHost") }}</label>
                     <input id="registryHost" v-model="form.registry" type="text" class="form-control" placeholder="ghcr.io" required>
@@ -209,12 +209,6 @@ export default {
 </script>
 
 <style scoped>
-.note {
-    font-size: 0.9em;
-    color: var(--bs-secondary-color);
-    overflow-wrap: anywhere;
-}
-
 .target-item {
     display: flex;
     align-items: center;
@@ -244,5 +238,7 @@ export default {
 
 .form-box {
     padding: 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
 }
 </style>
