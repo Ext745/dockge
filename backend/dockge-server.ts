@@ -17,6 +17,7 @@ import { SocketHandler } from "./socket-handler";
 import { Settings } from "./settings";
 import checkVersion from "./check-version";
 import { ImageUpdateChecker } from "./image-update-checker";
+import { RegistryLogins } from "./registry-login";
 import dayjs from "dayjs";
 import { R } from "redbean-node";
 import { genSecret, isDev, LooseObject } from "../common/util-common";
@@ -638,6 +639,10 @@ export class DockgeServer {
         log.info("server", `Bind-mount folders are created under: ${this.bindRoots.join(", ")} and inside each stack`);
 
         log.info("server", `Data Dir: ${this.config.dataDir}`);
+
+        // Point DOCKER_CONFIG at a writable folder so registry logins made from the UI persist and
+        // are seen by docker compose and the update checker. Must run before any docker command.
+        RegistryLogins.setup(this.config.dataDir);
     }
 
     /**

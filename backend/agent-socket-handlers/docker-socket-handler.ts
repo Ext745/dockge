@@ -10,9 +10,27 @@ import path from "path";
 import AdmZip from "adm-zip";
 import { findPortConflicts } from "../port-conflicts";
 import { validateCompose } from "../compose-validate";
-import { needsRootHelper, zipDirAsRoot } from "../root-helper";
+import { archiveFormat, createStackArchive, extractTarGz, restoreStackData } from "../stack-transfer";
 import { ImageUpdateChecker } from "../image-update-checker";
 import { Settings } from "../settings";
+import { RegistryLogins } from "../registry-login";
+
+/**
+ * Answer a failed registry login or logout. Docker's error text goes as plain text: the client would
+ * read characters such as @ or { in it as translation syntax.
+ * @param error The error
+ * @param callback The callback of the event
+ */
+function registryLoginError(error : unknown, callback : unknown) {
+    if (error instanceof ValidationError) {
+        callbackError(error, callback);
+    } else {
+        callbackResult({
+            ok: false,
+            msg: error instanceof Error ? error.message : String(error),
+        }, callback);
+    }
+}
 
 export class DockerSocketHandler extends AgentSocketHandler {
     create(socket : DockgeSocket, server : DockgeServer, agentSocket : AgentSocket) {
@@ -64,23 +82,19 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Only Dockge-managed stacks can be transferred.");
                 }
 
-                let content : Buffer;
-                try {
-                    const zip = new AdmZip();
-                    zip.addLocalFolder(stack.fullPath);
-                    content = zip.toBuffer();
-                } catch (e) {
-                    // Running as PUID/PGID: root-owned app data in the stack folder can't be read by this user
-                    if (!needsRootHelper(e)) {
-                        throw e;
-                    }
-                    content = await zipDirAsRoot(stack.fullPath);
-                }
+                // Stops the stack for a consistent copy, dumps named volumes and bind mounts outside
+                // the stack folder, then packs it all (ownership kept) into a .tar.gz. The caller
+                // (transferStack) restarts the source if the transfer later fails and it was running.
+                const { contentBuffer, wasRunning, manifest } = await createStackArchive(server, stack);
 
                 callbackResult({
                     ok: true,
                     stackName: stack.name,
-                    contentBase64: content.toString("base64"),
+                    contentBase64: contentBuffer.toString("base64"),
+                    wasRunning,
+                    volumes: manifest.volumes.length,
+                    externalMounts: manifest.external.length,
+                    skipped: manifest.skipped,
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);
@@ -105,26 +119,40 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("A stack with this name already exists on the target node.");
                 }
 
-                const zip = new AdmZip(Buffer.from(contentBase64, "base64"));
+                const buf = Buffer.from(contentBase64, "base64");
                 const root = path.resolve(targetDir);
                 await fsAsync.mkdir(root, { recursive: true });
 
+                let notes : string[] = [];
                 try {
-                    // Extract each entry manually with zip-slip protection so
-                    // a malicious archive cannot write outside the stack
-                    // folder.
-                    for (const entry of zip.getEntries()) {
-                        const entryPath = path.resolve(root, entry.entryName);
-                        if (entryPath !== root && !entryPath.startsWith(root + path.sep)) {
-                            throw new ValidationError(`Unsafe path in archive: ${entry.entryName}`);
-                        }
+                    const format = archiveFormat(buf);
+                    if (format === "tar.gz") {
+                        // Current format: the stack folder plus its named volumes and bind mounts
+                        // outside the folder. tar refuses absolute paths and ".." entries, so
+                        // extraction stays inside root; restoreStackData then recreates the volumes
+                        // and outside mounts, never overwriting data already on this node.
+                        await extractTarGz(buf, root);
+                        notes = await restoreStackData(server, root);
+                    } else if (format === "zip") {
+                        // Archive from an older Dockge node (stack folder only). Extract each entry
+                        // manually with zip-slip protection so a malicious archive cannot write
+                        // outside the stack folder.
+                        const zip = new AdmZip(buf);
+                        for (const entry of zip.getEntries()) {
+                            const entryPath = path.resolve(root, entry.entryName);
+                            if (entryPath !== root && !entryPath.startsWith(root + path.sep)) {
+                                throw new ValidationError(`Unsafe path in archive: ${entry.entryName}`);
+                            }
 
-                        if (entry.isDirectory) {
-                            await fsAsync.mkdir(entryPath, { recursive: true });
-                        } else {
-                            await fsAsync.mkdir(path.dirname(entryPath), { recursive: true });
-                            await fsAsync.writeFile(entryPath, entry.getData());
+                            if (entry.isDirectory) {
+                                await fsAsync.mkdir(entryPath, { recursive: true });
+                            } else {
+                                await fsAsync.mkdir(path.dirname(entryPath), { recursive: true });
+                                await fsAsync.writeFile(entryPath, entry.getData());
+                            }
                         }
+                    } else {
+                        throw new ValidationError("Unknown transfer archive format");
                     }
                 } catch (extractError) {
                     // A rejected (e.g. zip-slip) or otherwise failed
@@ -175,9 +203,54 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     ok: true,
                     msg: "Stack imported.",
                     stackName,
+                    notes,
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);
+            }
+        });
+
+        // Registry logins of this host, without their secrets
+        agentSocket.on("getRegistryLogins", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    logins: await RegistryLogins.list(),
+                    configDir: RegistryLogins.configDir(),
+                    source: RegistryLogins.source,
+                    writable: await RegistryLogins.writable(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("addRegistryLogin", async (registry : unknown, username : unknown, token : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                await RegistryLogins.login(registry, username, token);
+                callbackResult({
+                    ok: true,
+                    msg: "registryLoginSaved",
+                    msgi18n: true,
+                }, callback);
+            } catch (e) {
+                registryLoginError(e, callback);
+            }
+        });
+
+        agentSocket.on("removeRegistryLogin", async (registry : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                await RegistryLogins.logout(registry);
+                callbackResult({
+                    ok: true,
+                    msg: "registryLoginRemoved",
+                    msgi18n: true,
+                }, callback);
+            } catch (e) {
+                registryLoginError(e, callback);
             }
         });
 

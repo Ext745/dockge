@@ -492,18 +492,12 @@
             </BModal>
 
             <!-- Transfer Dialog -->
-            <BModal v-model="showTransferDialog" :cancelTitle="$t('cancel')" :okTitle="$t('transferStack')" okVariant="primary" :okDisabled="!transferTarget || transferring || (namedVolumesInUse.length > 0 && !transferAckDataLoss)" @ok.prevent="confirmTransfer">
+            <BModal v-model="showTransferDialog" :cancelTitle="$t('cancel')" :okTitle="$t('transferStack')" okVariant="primary" :okDisabled="!transferTarget || transferring" @ok.prevent="confirmTransfer">
                 <p>{{ $t("transferStackMsg") }}</p>
 
-                <div v-if="namedVolumesInUse.length > 0" class="alert alert-warning shadow-box">
-                    <p class="mb-2">
-                        <font-awesome-icon icon="exclamation-circle" class="me-1" />
-                        {{ $t("transferVolumeWarning", [ namedVolumesInUse.join(", ") ]) }}
-                    </p>
-                    <div class="form-check">
-                        <input id="transferAckDataLoss" v-model="transferAckDataLoss" type="checkbox" class="form-check-input">
-                        <label class="form-check-label" for="transferAckDataLoss">{{ $t("transferVolumeAck") }}</label>
-                    </div>
+                <div v-if="namedVolumesInUse.length > 0" class="alert alert-info shadow-box">
+                    <font-awesome-icon icon="info-circle" class="me-1" />
+                    {{ $t("transferVolumeInfo", [ namedVolumesInUse.join(", ") ]) }}
                 </div>
 
                 <label class="form-label">{{ $t("targetNode") }}</label>
@@ -654,7 +648,6 @@ export default {
             transferTarget: "",
             transferring: false,
             transferStatus: "",
-            transferAckDataLoss: false,
             newContainerName: "",
             stopServiceStatusTimeout: false,
             stopDockerStatsTimeout: false,
@@ -1367,6 +1360,11 @@ export default {
                     this.$root.toastError(this.$t("transferSourceRemoveFailed"));
                 } else {
                     this.$root.toastSuccess(this.$t("transferDone"));
+                }
+
+                // Things the target left alone (data already present, system paths, missing sources).
+                if (Array.isArray(res.notes) && res.notes.length > 0) {
+                    this.$root.toastError(res.notes.join("\n"));
                 }
 
                 // Navigate to the stack on its new node.

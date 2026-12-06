@@ -38,6 +38,7 @@ declare module 'vue' {
     NetworkInput: typeof import('./src/components/NetworkInput.vue')['default']
     PortConflictBanner: typeof import('./src/components/PortConflictBanner.vue')['default']
     ProgressTerminal: typeof import('./src/components/ProgressTerminal.vue')['default']
+    RegistryLogins: typeof import('./src/components/settings/RegistryLogins.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     Security: typeof import('./src/components/settings/Security.vue')['default']

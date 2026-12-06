@@ -99,6 +99,50 @@ export async function emptyDirAsRoot(dir : string) {
 }
 
 /**
+ * Host path the Docker daemon sees for a folder Dockge sees at `dir`, read from Dockge's own
+ * container mounts - so a `docker run -v` can reach it even when the stacks folder is mounted at a
+ * different path inside Dockge's container. Returns null when Dockge isn't in a container, or `dir`
+ * isn't on a bind mount, so the caller can fall back to the path as-is (native Dockge).
+ * @param dir Folder inside Dockge's container
+ * @returns Host path, or null
+ */
+export async function hostPathOf(dir : string) : Promise<string | null> {
+    try {
+        const { hostDir } = await locate(dir);
+        return hostDir;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Tar+gzip a folder as root, preserving uid/gid (the node-to-node transfer's packing step, when
+ * Dockge runs as PUID/PGID and can't read root-owned app data or the root-owned volume dumps the
+ * helper container wrote). Uses the bundled `tar` module so it doesn't depend on a `tar` binary in
+ * the image, mirroring zipDirAsRoot.
+ * @param dir Folder inside Dockge's container
+ * @returns The .tar.gz
+ */
+export async function tarGzDirAsRoot(dir : string) : Promise<Buffer> {
+    log.info("root-helper", `Reading root-owned files in ${dir} with a helper container (tar.gz)`);
+    const script = "const T = require('/app/node_modules/tar'); T.c({ gzip: true, cwd: '/target', portable: false }, [ '.' ]).pipe(process.stdout);";
+    const args = await helperArgs(dir, true, "node", [ "-e", script ]);
+    return new Promise((resolve, reject) => {
+        execFile("docker", args, {
+            encoding: "buffer",
+            maxBuffer: 2 * 1024 * 1024 * 1024,
+            timeout: 600000,
+        }, (err, stdout, stderr) => {
+            if (err) {
+                reject(new Error(`Helper container failed: ${stderr.toString().trim() || err.message}`, { cause: err }));
+            } else {
+                resolve(stdout);
+            }
+        });
+    });
+}
+
+/**
  * Zip a folder as root, the same way the transfer zips it (adm-zip addLocalFolder)
  * @param dir Folder inside Dockge's container
  * @returns The zip

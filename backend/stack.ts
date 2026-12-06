@@ -29,6 +29,23 @@ import { LABEL_STATUS_IGNORE } from "../common/compose-labels";
 import { ImageUpdateChecker } from "./image-update-checker";
 import { applyStackOwner, createBindMountDirs, permissionError, STACK_DIR_MODE, writeSecretFile } from "./stack-permissions";
 import { emptyDirAsRoot, needsRootHelper } from "./root-helper";
+import { refusedRegistry } from "./registry-login";
+
+/**
+ * The error of a failed compose command. When a registry refused the pull, say so and point to the
+ * registry logins page.
+ * @param message The usual error message
+ * @param output The terminal output of the command
+ * @returns The error to throw
+ */
+function composeFailure(message : string, output : string) : Error {
+    const registry = refusedRegistry(output);
+    if (registry === null) {
+        return new Error(message);
+    }
+    const name = registry === "" ? "The registry" : registry;
+    return new Error(message + " " + name + " refused access. If the image is private, add a login under Settings > Registry logins.");
+}
 
 export class Stack {
 
@@ -485,9 +502,9 @@ export class Stack {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
         const extra = forceRecreate ? [ "--force-recreate" ] : [];
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans", ...extra), this.path);
+        const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans", ...extra), this.path);
         if (exitCode !== 0) {
-            throw new Error("Failed to deploy, please check the terminal output for more information.");
+            throw composeFailure("Failed to deploy, please check the terminal output for more information.", output);
         }
         // Deploy pulls images that weren't present yet
         ImageUpdateChecker.INSTANCE.recheckInBackground(this.server, this);
@@ -771,9 +788,10 @@ export class Stack {
 
     async update(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("pull"), this.path);
+        const pull = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("pull"), this.path);
+        let exitCode = pull.exitCode;
         if (exitCode !== 0) {
-            throw new Error("Failed to pull, please check the terminal output for more information.");
+            throw composeFailure("Failed to pull, please check the terminal output for more information.", pull.output);
         }
         // The pulled images are now the registry's: clear the stack's "update available"
         ImageUpdateChecker.INSTANCE.recheckInBackground(this.server, this);
@@ -786,9 +804,10 @@ export class Stack {
         }
 
         this.prepareBindMounts(socket);
-        exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
+        const up = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
+        exitCode = up.exitCode;
         if (exitCode !== 0) {
-            throw new Error("Failed to restart, please check the terminal output for more information.");
+            throw composeFailure("Failed to restart, please check the terminal output for more information.", up.output);
         }
 
         // After a successful pull + up, the previous image becomes dangling
@@ -816,9 +835,9 @@ export class Stack {
     async start(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
+        const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
-            throw new Error("Failed to start, please check the terminal output for more information.");
+            throw composeFailure("Failed to start, please check the terminal output for more information.", output);
         }
         return exitCode;
     }
@@ -947,9 +966,9 @@ export class Stack {
     async startService(socket: DockgeSocket, serviceName: string) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", serviceName ], this.path);
+        const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", serviceName ], this.path);
         if (exitCode !== 0) {
-            throw new Error(`Failed to start service ${serviceName}, please check logs for more information.`);
+            throw composeFailure(`Failed to start service ${serviceName}, please check logs for more information.`, output);
         }
 
         return exitCode;

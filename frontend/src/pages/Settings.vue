@@ -89,6 +89,9 @@ export default {
                 imageUpdates: {
                     title: this.$t("imageUpdates"),
                 },
+                registryLogins: {
+                    title: this.$t("registryLogins"),
+                },
                 api: {
                     title: this.$t("API"),
                 },

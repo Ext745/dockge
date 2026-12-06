@@ -20,6 +20,7 @@ const GlobalEnv = () => import("./components/settings/GlobalEnv.vue");
 import About from "./components/settings/About.vue";
 const ApiSettings = () => import("./components/settings/Updates.vue");
 const ImageUpdates = () => import("./components/settings/ImageUpdates.vue");
+const RegistryLogins = () => import("./components/settings/RegistryLogins.vue");
 
 const routes = [
     {
@@ -112,6 +113,10 @@ const routes = [
                             {
                                 path: "imageUpdates",
                                 component: ImageUpdates,
+                            },
+                            {
+                                path: "registryLogins",
+                                component: RegistryLogins,
                             },
                             {
                                 path: "api",

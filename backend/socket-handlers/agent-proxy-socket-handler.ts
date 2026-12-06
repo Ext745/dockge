@@ -162,8 +162,27 @@ export class AgentProxySocketHandler extends SocketHandler {
                     targetClient = await connectToAgent(agent.url, agent.username, decryptCredential(agent.password));
                 }
 
+                // Export stops the source stack for a consistent copy of its volumes. If anything
+                // after that fails, the source stack is still on this node, so start it again (if it
+                // had been running) before surfacing the error.
                 const exportRes = await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "exportStack", stackName);
-                await callEndpoint(agentSocket, targetClient, targetEndpoint, "importStack", stackName, exportRes.contentBase64, true);
+
+                let importRes;
+                try {
+                    importRes = await callEndpoint(agentSocket, targetClient, targetEndpoint, "importStack", stackName, exportRes.contentBase64, true);
+                } catch (importError) {
+                    if (exportRes.wasRunning) {
+                        try {
+                            await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "startStack", stackName);
+                        } catch (startError) {
+                            log.warn("agent", `Transfer of "${stackName}" failed on import and the source stack could not be restarted: ${startError instanceof Error ? startError.message : startError}`);
+                        }
+                    }
+                    throw importError;
+                }
+
+                // Items the target left alone (data already present, system paths, missing sources).
+                const notes = Array.isArray(importRes?.notes) ? importRes.notes : [];
 
                 try {
                     await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "deleteStack", stackName);
@@ -173,6 +192,7 @@ export class AgentProxySocketHandler extends SocketHandler {
                         ok: true,
                         sourceRemoveFailed: true,
                         msg: "Deployed on target, but failed to remove the source stack. Please remove it manually.",
+                        notes,
                     }, callback);
                     return;
                 }
@@ -180,6 +200,7 @@ export class AgentProxySocketHandler extends SocketHandler {
                 callbackResult({
                     ok: true,
                     msg: "Stack transferred successfully.",
+                    notes,
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);

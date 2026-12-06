@@ -218,6 +218,9 @@ This fork is kept in sync with darthrater78/dockge via regular merges — last s
   - 🏷️ Pull dialog lists image names as plain text — an untagged image's `<none>` shows up instead of rendering blank
 - 📏 (Ext745/dockge 2.12.5 🆕) Progress terminal always keeps its 8 rows — in some browsers it shrank to 1-3 rows during an action, and Compose's live output with it
 - 🔁 (Ext745/dockge 2.12.6 🆕) `docker run` → compose conversion handles quotes inside arguments — `--sysctl key="0 1"`, `--label a="b c"` and the like no longer end up with literal quotes that stop the stack from starting
+- **Ext745/dockge 2.13.0** 🆕
+  - 📦 Node-to-node transfer now copies your data — a transferred stack's named volumes and bind-mounted folders outside the stack folder come across too, with file ownership and permissions kept, not just its compose files; the stack is stopped during the copy for a consistent snapshot, data already on the target is never overwritten, and transfers from older nodes (compose files only) still work. Ported from [NekoSuneProjectsForks/dockge](https://github.com/NekoSuneProjectsForks/dockge)
+  - 🔑 Registry logins — save logins for private registries like ghcr.io under Settings → Registry logins (it runs `docker login`, so the registry verifies them before they're saved); `docker` pulls and the update check both use them, each agent keeps its own, and a pull denied for a private image now points you here. Ported from [ethanpil/dockge-mod](https://github.com/ethanpil/dockge-mod)
 
 <img src="https://github.com/louislam/dockge/assets/1336778/cc071864-592e-4909-b73a-343a57494002" width=300 />
 
@@ -656,6 +659,7 @@ This fork's releases (full notes on each [GitHub Release](https://github.com/Ext
 
 | Version | Date | What changed |
 |---|---|---|
+| [**v2.13.0**](https://github.com/Ext745/dockge/releases/tag/v2.13.0) | 2026-12-05 | **Node-to-node transfer copies data:** a moved stack's named volumes and bind mounts outside the stack folder now come across too, with ownership and permissions; the stack is stopped during the copy for a consistent snapshot, data already on the target is never overwritten, and compose-only transfers from older nodes still work (from NekoSuneProjectsForks). **Registry logins:** save private-registry logins (ghcr.io and the like) under Settings → Registry logins, used by both `docker` pulls and the update check, one set per agent; a pull denied for a private image points here (from ethanpil/dockge-mod) |
 | [**v2.12.6**](https://github.com/Ext745/dockge/releases/tag/v2.12.6) | 2026-11-15 | **Fix:** converting a `docker run` command kept quotes inside arguments like `--sysctl key="0 1"`, so the stack failed to start (`failed to write sysctl ... invalid argument`); labels, log options, extra hosts, ulimits and tmpfs had the same bug. **Security:** vue-i18n 11 (from 10, out of support), fixing its two remaining advisories, so `npm audit` is clean |
 | [**v2.12.5**](https://github.com/Ext745/dockge/releases/tag/v2.12.5) | 2026-11-08 | **Fix:** the progress terminal could shrink to 1-3 rows in some browsers, and since 2.12.4 Compose's live output then ran at that height too; it now always keeps its 8 rows |
 | [**v2.12.4**](https://github.com/Ext745/dockge/releases/tag/v2.12.4) | 2026-11-06 | **Fix:** the progress terminal keeps its width across every command of an action, so Update's output no longer wraps or redraws in the wrong place; the Pull dialog shows image names as plain text, so an untagged image's `<none>` no longer renders blank |

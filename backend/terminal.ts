@@ -243,7 +243,16 @@ export class Terminal {
         return terminal;
     }
 
-    public static exec(server : DockgeServer, socket : DockgeSocket | undefined, terminalName : string, file : string, args : string | string[], cwd : string) : Promise<number> {
+    public static async exec(server : DockgeServer, socket : DockgeSocket | undefined, terminalName : string, file : string, args : string | string[], cwd : string) : Promise<number> {
+        return (await Terminal.execWithOutput(server, socket, terminalName, file, args, cwd)).exitCode;
+    }
+
+    /**
+     * Like exec, and also give the terminal's captured output, to explain a failure (e.g. a registry
+     * that refused a pull).
+     * @returns The exit code and the terminal buffer
+     */
+    public static execWithOutput(server : DockgeServer, socket : DockgeSocket | undefined, terminalName : string, file : string, args : string | string[], cwd : string) : Promise<{ exitCode : number, output : string }> {
         return new Promise((resolve, reject) => {
             // check if terminal exists
             if (Terminal.terminalMap.has(terminalName)) {
@@ -269,7 +278,10 @@ export class Terminal {
             }
 
             terminal.onExit((exitCode : number) => {
-                resolve(exitCode);
+                resolve({
+                    exitCode,
+                    output: terminal.getBuffer(),
+                });
             });
             terminal.start();
         });
