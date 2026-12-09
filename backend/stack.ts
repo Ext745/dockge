@@ -908,12 +908,14 @@ export class Stack {
             // A stack not managed by Dockge (e.g. one listed by `docker compose ls` from another
             // Dockge instance on the same host) has no folder under stacksDir, and spawning with a
             // missing cwd fails with ENOENT. Query it by project name instead.
+            // --all keeps stopped services in the list, so a stopped service
+            // shows "exited" rather than "N/A".
             let res = this.isManagedByDockge
-                ? await childProcessAsync.spawn("docker", this.getComposeOptions("ps", "--format", "json"), {
+                ? await childProcessAsync.spawn("docker", this.getComposeOptions("ps", "--all", "--format", "json"), {
                     cwd: this.path,
                     encoding: "utf-8",
                 })
-                : await childProcessAsync.spawn("docker", [ "compose", "-p", this.name, "ps", "--format", "json" ], {
+                : await childProcessAsync.spawn("docker", [ "compose", "-p", this.name, "ps", "--all", "--format", "json" ], {
                     encoding: "utf-8",
                 });
 
@@ -927,7 +929,12 @@ export class Stack {
 
             let lines = res.stdout?.toString().split("\n");
 
-            const addLine = (obj: { Service: string, State: string, Name: string, Health: string }) => {
+            const addLine = (obj: { Service: string, State: string, Name: string, Health: string, Labels?: string }) => {
+                // --all also lists one-off `docker compose run` containers
+                // under the service's name; they are not the service.
+                if (/(^|,)com\.docker\.compose\.oneoff=True(,|$)/.test(obj.Labels ?? "")) {
+                    return;
+                }
                 if (!statusList.has(obj.Service)) {
                     statusList.set(obj.Service, []);
                 }
