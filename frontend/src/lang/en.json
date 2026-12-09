@@ -348,5 +348,19 @@
     "restartPolicyTipNo": "Stays stopped after a reboot or Docker restart",
     "restartPolicyTipAlways": "Always starts again after a reboot or Docker restart",
     "restartPolicyTipUnlessStopped": "Starts again after a reboot or Docker restart, unless you stopped it before",
-    "restartPolicyTipOnFailure": "Restarts only if it crashes. Stays stopped after a reboot or Docker restart"
+    "restartPolicyTipOnFailure": "Restarts only if it crashes. Stays stopped after a reboot or Docker restart",
+    "stackBackups": "Backups",
+    "stackBackupsHelp": "A copy of the stack's files from just before Dockge changed them. The last {0} are kept.",
+    "noStackBackups": "No backups yet. One is made the next time Dockge changes this stack's files.",
+    "showBackup": "Show",
+    "restoreBackup": "Restore",
+    "restoreBackupMsg": "Write these files back? The current files get a backup first. The containers change only when you Deploy.",
+    "backupRestored": "Restored. Deploy to apply the files to the containers.",
+    "backupNotFound": "Backup not found",
+    "emptyFile": "(empty)",
+    "backupReasonSave": "Before Save",
+    "backupReasonDeploy": "Before Deploy",
+    "backupReasonSync": "Before Drift Sync",
+    "backupReasonRevert": "Before Drift Sync revert",
+    "backupReasonRestore": "Before a restore"
 }

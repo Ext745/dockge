@@ -27,6 +27,9 @@
                         <BDropdownItem :disabled="processing" @click="downStack">
                             <font-awesome-icon icon="stop" fixed-width class="me-2" />{{ $t("downStack") }}
                         </BDropdownItem>
+                        <BDropdownItem @click="showBackups = true">
+                            <font-awesome-icon icon="rotate-left" fixed-width class="me-2" />{{ $t("stackBackups") }}
+                        </BDropdownItem>
                         <BDropdownDivider />
                         <BDropdownItem variant="danger" :disabled="processing" @click="showDeleteDialog = true">
                             <font-awesome-icon icon="trash" fixed-width class="me-2" />{{ $t("deleteStack") }}
@@ -95,6 +98,10 @@
                         <BDropdownItem @click="downStack">
                             <font-awesome-icon icon="stop" class="me-1" />
                             {{ $t("downStack") }}
+                        </BDropdownItem>
+                        <BDropdownItem v-if="!isEditMode && !isAdd" @click="showBackups = true">
+                            <font-awesome-icon icon="rotate-left" class="me-1" />
+                            {{ $t("stackBackups") }}
                         </BDropdownItem>
                         <BDropdownItem v-if="!isEditMode && transferTargets.length > 0" :disabled="processing || transferring" @click="openTransferDialog">
                             <font-awesome-icon icon="right-left" class="me-1" />
@@ -487,6 +494,17 @@
             </BModal>
 
             <!-- Delete Dialog -->
+            <StackBackups
+                v-if="!isAdd && stack.name"
+                v-model="showBackups"
+                :endpoint="endpoint"
+                :stack-name="stack.name"
+                :compose-file-name="stack.composeFileName || 'compose.yaml'"
+                :override-file-name="stack.composeOverrideFileName || 'compose.override.yaml'"
+                :disabled="processing"
+                @restored="loadStack"
+            />
+
             <BModal v-model="showDeleteDialog" :cancelTitle="$t('cancel')" :okTitle="$t('deleteStack')" okVariant="danger" @ok="deleteDialog">
                 {{ $t("deleteStackMsg") }}
             </BModal>
@@ -538,6 +556,7 @@ import {
 import { BModal, BDropdown, BDropdownItem, BDropdownDivider } from "bootstrap-vue-next";
 import NetworkInput from "../components/NetworkInput.vue";
 import ProgressTerminal from "../components/ProgressTerminal.vue";
+import StackBackups from "../components/StackBackups.vue";
 import { formatComposeYAML } from "../util-yaml-format";
 import { applyJSONChanges, detectIndent, toPlainJSON } from "../util-yaml-sync";
 import dotenv from "dotenv";
@@ -590,6 +609,7 @@ let dockerStatsTimeout = null;
 export default {
     components: {
         NetworkInput,
+        StackBackups,
         FontAwesomeIcon,
         CodeMirror,
         BModal,
@@ -662,6 +682,7 @@ export default {
             showDeleteDialog: false,
             showTransferDialog: false,
             transferTarget: "",
+            showBackups: false,
             transferring: false,
             transferStatus: "",
             newContainerName: "",

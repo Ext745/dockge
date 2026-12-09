@@ -19,6 +19,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 - 🎛️ Start, stop and restart each service of a stack on its own; every service card shows its restart policy, with what it does after a reboot
 - 📙 File based: your compose files stay on your drive as usual, and plain `docker compose` keeps working on them
 - ⌨️ Compose editor with `.env` and `compose.override.yaml`, form editors that change only what you edited, a full-screen mode, and **Format** / "Format on save"
+- 🗂️ Backups: Dockge keeps a copy of a stack's files before each Save, Deploy, Drift Sync or restore (the last 20 per stack, `.env` encrypted); view or restore one from the stack's menu → Backups
 - ✅ Compose check before Save and Deploy: `docker compose config` reads the edited file first, so a typo blocks Deploy with compose's own error
 - 🛑 Port check on Save and Deploy, and a banner listing every host port that two running stacks publish (including ports set through `.env`, override files and ranges)
 - 🏪 Convert `docker run …` commands into `compose.yaml`

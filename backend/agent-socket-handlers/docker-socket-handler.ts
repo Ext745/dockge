@@ -15,6 +15,7 @@ import { ImageUpdateChecker } from "../image-update-checker";
 import { Settings } from "../settings";
 import { RegistryLogins } from "../registry-login";
 import { networkOverview } from "../network-overview";
+import { StackBackup } from "../stack-backup";
 
 /**
  * Answer a failed registry login or logout. Docker's error text goes as plain text: the client would
@@ -40,7 +41,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
         agentSocket.on("deployStack", async (name : unknown, composeYAML : unknown, composeENV : unknown, composeOverrideYAML : unknown, isAdd : unknown, callback) => {
             try {
                 checkLogin(socket);
-                const stack = await this.saveStack(server, name, composeYAML, composeENV, composeOverrideYAML, isAdd);
+                const stack = await this.saveStack(server, name, composeYAML, composeENV, composeOverrideYAML, isAdd, "deploy");
                 await stack.deploy(socket);
                 server.sendStackList();
                 callbackResult({
@@ -626,6 +627,62 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // The backups of a stack's files (StackBackup), newest first
+        agentSocket.on("getStackBackups", async (stackName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+                callbackResult({
+                    ok: true,
+                    backups: await StackBackup.list(stackName),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // The files of one backup
+        agentSocket.on("getStackBackup", async (stackName : unknown, id : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string" || typeof(id) !== "number") {
+                    throw new ValidationError("Stack name must be a string and id a number");
+                }
+                callbackResult({
+                    ok: true,
+                    backup: await StackBackup.get(stackName, id),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Write a backup's files back (the current files are backed up first).
+        // The containers change only at the next Deploy.
+        agentSocket.on("restoreStackBackup", async (stackName : unknown, id : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string" || typeof(id) !== "number") {
+                    throw new ValidationError("Stack name must be a string and id a number");
+                }
+                const stack = await Stack.getStack(server, stackName);
+                if (!stack.isManagedByDockge) {
+                    throw new ValidationError("Stack not found");
+                }
+                await stack.restoreFiles(await StackBackup.get(stack.name, id));
+                server.sendStackList();
+                callbackResult({
+                    ok: true,
+                    msg: "backupRestored",
+                    msgi18n: true,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         agentSocket.on("scanVersionSync", async (stackName: unknown, callback) => {
             try {
                 checkLogin(socket);
@@ -667,6 +724,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("No mismatch found for this service");
                 }
 
+                await new Stack(server, stackName).backup("sync");
                 const { oldImage } = syncComposeFile(mismatch.composePath, serviceName, newImage, server.stacksDir);
 
                 await VersionSyncHistoryService.recordSync(
@@ -703,6 +761,11 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const synced: { stackName: string; service: string; oldImage: string; newImage: string }[] = [];
+
+                // One backup per stack, before its first change
+                for (const name of new Set(scanResult.mismatches.map((m) => m.stackName))) {
+                    await new Stack(server, name).backup("sync");
+                }
 
                 for (const mismatch of scanResult.mismatches) {
                     const { oldImage } = syncComposeFile(
@@ -756,6 +819,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const entry = revertable[0];
+                await new Stack(server, entry.stackName).backup("revert");
                 syncComposeFile(entry.composePath, entry.service, entry.oldImage, server.stacksDir);
 
                 await VersionSyncHistoryService.recordSync(
@@ -810,7 +874,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
         });
     }
 
-    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, composeOverrideYAML : unknown, isAdd : unknown) : Promise<Stack> {
+    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, composeOverrideYAML : unknown, isAdd : unknown, reason = "save") : Promise<Stack> {
         // Check types
         if (typeof(name) !== "string") {
             throw new ValidationError("Name must be a string");
@@ -829,7 +893,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
         }
 
         const stack = new Stack(server, name, composeYAML, composeENV, composeOverrideYAML, false);
-        await stack.save(isAdd);
+        await stack.save(isAdd, reason);
         return stack;
     }
 

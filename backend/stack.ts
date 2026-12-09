@@ -30,6 +30,7 @@ import { ImageUpdateChecker } from "./image-update-checker";
 import { applyStackOwner, createBindMountDirs, permissionError, STACK_DIR_MODE, writeSecretFile } from "./stack-permissions";
 import { emptyDirAsRoot, needsRootHelper } from "./root-helper";
 import { refusedRegistry } from "./registry-login";
+import { StackBackup, StackFiles } from "./stack-backup";
 
 /**
  * The error of a failed compose command. When a registry refused the pull, say so and point to the
@@ -417,10 +418,74 @@ export class Stack {
     }
 
     /**
+     * The stack's files as they are on the disk now (not this object's
+     * unsaved content). null: the stack folder or compose file is missing.
+     * @returns The files
+     */
+    async currentFiles() : Promise<StackFiles | null> {
+        const read = async (name : string) : Promise<string | null> => {
+            try {
+                return await fsAsync.readFile(path.join(this.path, name), "utf-8");
+            } catch {
+                return null;
+            }
+        };
+        const composeYAML = await read(this._composeFileName);
+        if (composeYAML === null) {
+            return null;
+        }
+        return {
+            composeYAML,
+            composeENV: await read(".env"),
+            composeOverrideYAML: await read(this._composeOverrideFileName),
+        };
+    }
+
+    /**
+     * Keep a copy of the files on the disk before they change (StackBackup).
+     * @param reason Why they change: save, deploy, sync, revert or restore
+     * @param skipIfUnchanged No copy when this object's files are the same as the disk's
+     */
+    async backup(reason : string, skipIfUnchanged = false) : Promise<void> {
+        if (!this.isManagedByDockge) {
+            return;
+        }
+        const files = await this.currentFiles();
+        if (!files) {
+            return;
+        }
+        // A save that writes the same files changes nothing worth a copy
+        if (skipIfUnchanged && files.composeYAML === this.composeYAML
+            && (files.composeOverrideYAML ?? "") === this.composeOverrideYAML
+            && (this._composeENV === undefined || (files.composeENV ?? "") === this._composeENV)) {
+            return;
+        }
+        await StackBackup.create(this.name, reason, files);
+    }
+
+    /**
+     * Write a backup's files back. The containers keep running as they are
+     * until the next Deploy.
+     * @param files The backup's files
+     */
+    async restoreFiles(files : StackFiles) : Promise<void> {
+        this._composeYAML = files.composeYAML;
+        this._composeOverrideYAML = files.composeOverrideYAML ?? "";
+        this._composeENV = files.composeENV ?? undefined;
+        await this.save(false, "restore");
+        if (files.composeENV === null) {
+            // The backup had no .env: the restored stack has none either
+            await fsAsync.rm(path.join(this.path, ".env"), { force: true });
+            this._composeENV = undefined;
+        }
+    }
+
+    /**
      * Save the stack to the disk
      * @param isAdd
+     * @param reason Why, for the backup of the files it replaces
      */
-    async save(isAdd : boolean) {
+    async save(isAdd : boolean, reason = "save") {
         this.validate();
 
         let dir = this.path;
@@ -442,6 +507,7 @@ export class Stack {
             if (!await fileExists(dir)) {
                 throw new ValidationError("Stack not found");
             }
+            await this.backup(reason, true);
         }
 
         // No compose check here: the editor runs "docker compose config" first (compose-validate.ts),
@@ -549,6 +615,7 @@ export class Stack {
             }
         }
         ImageUpdateChecker.INSTANCE.forgetStack(this.name);
+        await StackBackup.removeAll(this.name);
 
         return exitCode;
     }
