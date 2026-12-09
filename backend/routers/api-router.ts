@@ -459,6 +459,7 @@ export class ApiRouter extends Router {
                     for (const args of action.composeCommands) {
                         if (args[0] === "up") {
                             warnings.push(...stack.prepareBindMounts());
+                            await stack.preparePlatform();
                         }
                         await childProcessAsync.spawn("docker", stack.getComposeOptions(args[0], ...args.slice(1)), {
                             cwd: stack.path,

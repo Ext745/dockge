@@ -134,6 +134,27 @@
                 </a>
             </div>
 
+            <!-- CPU platform: only shown for a stack that is not on Native (platform.ts) -->
+            <div v-if="stack.isManagedByDockge && !isAdd && !isEditMode && hostPlatform && effectivePlatformMode !== 'native'" v-show="show('overview')" class="mb-3 platform-row">
+                <span class="badge bg-secondary me-2" :title="$t('platformRowHelp')">
+                    <font-awesome-icon icon="microchip" class="me-1" />{{ platformModeLabel(effectivePlatformMode) }}<template v-if="!stackPlatform"> ({{ $t("platformNodeDefault") }})</template>
+                </span>
+                <span class="badge bg-dark me-2">{{ $t("platformHost") }}: {{ hostPlatform }}</span>
+                <button class="btn btn-sm btn-normal" type="button" :disabled="platformPreviewLoading" @click="previewPlatform">
+                    <font-awesome-icon v-if="platformPreviewLoading" icon="spinner" spin class="me-1" />{{ $t("platformCheck") }}
+                </button>
+                <div v-if="platformPreview" class="small mt-2">
+                    <div v-if="platformPreview.decisions.length === 0" class="text-success">{{ $t("platformAllNative", [ hostPlatform ]) }}</div>
+                    <ul v-else class="mb-0 ps-3">
+                        <li v-for="d in platformPreview.decisions" :key="d.service">
+                            <strong>{{ d.service }}</strong> → <span class="mono">{{ d.platform }}</span>
+                            <span v-if="isForeignPlatform(d.platform)" class="badge bg-warning text-dark ms-1">{{ $t("platformEmulated") }}</span>
+                            <div class="platform-reason">{{ d.reason }}</div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
             <!-- Version Sync Mismatches -->
             <transition name="slide-fade" appear>
                 <div v-if="showVersionSync" v-show="show('overview')" class="mb-3 shadow-box big-padding version-sync">
@@ -258,6 +279,18 @@
                                     {{ $t("url", 2) }}
                                 </label>
                                 <ArrayInput name="urls" :display-name="$t('url')" placeholder="https://" object-type="x-dockge" />
+                            </div>
+
+                            <!-- CPU platform (x-dockge.platform) -->
+                            <div class="mb-2">
+                                <label for="stack-platform" class="form-label">{{ $t("platformStack") }}</label>
+                                <select id="stack-platform" v-model="stackPlatform" class="form-select">
+                                    <option value="">{{ $t("platformUseDefault", [ platformModeLabel(platformDefaultMode) ]) }}</option>
+                                    <option v-for="mode in platformModes" :key="mode" :value="mode">{{ platformModeLabel(mode) }}</option>
+                                </select>
+                                <div class="form-text">
+                                    <template v-if="hostPlatform">{{ $t("platformHost") }}: <strong>{{ hostPlatform }}</strong>. </template>{{ $t("platformStackHelp") }}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -683,6 +716,11 @@ export default {
             showTransferDialog: false,
             transferTarget: "",
             showBackups: false,
+            hostPlatform: "",
+            platformDefaultMode: "native",
+            platformModes: [ "native", "auto", "linux/amd64", "linux/arm64", "linux/arm/v7" ],
+            platformPreview: null,
+            platformPreviewLoading: false,
             transferring: false,
             transferStatus: "",
             newContainerName: "",
@@ -697,6 +735,30 @@ export default {
         };
     },
     computed: {
+        /** The stack's own platform mode (x-dockge.platform), "" for the node default */
+        stackPlatform: {
+            get() {
+                return this.jsonConfig?.["x-dockge"]?.platform || "";
+            },
+            set(value) {
+                if (value) {
+                    if (!this.jsonConfig["x-dockge"] || typeof this.jsonConfig["x-dockge"] !== "object") {
+                        this.jsonConfig["x-dockge"] = {};
+                    }
+                    this.jsonConfig["x-dockge"].platform = value;
+                } else if (this.jsonConfig["x-dockge"]) {
+                    delete this.jsonConfig["x-dockge"].platform;
+                    if (Object.keys(this.jsonConfig["x-dockge"]).length === 0) {
+                        delete this.jsonConfig["x-dockge"];
+                    }
+                }
+            },
+        },
+
+        effectivePlatformMode() {
+            return this.stackPlatform || this.platformDefaultMode;
+        },
+
         mobileTabs() {
             const tabs = [
                 { key: "overview", icon: "cubes", label: this.$t("overview") },
@@ -861,6 +923,13 @@ export default {
         },
     },
     watch: {
+        // A new stack's agent picker: show that agent's platform
+        endpoint() {
+            if (this.isAdd) {
+                this.loadPlatformInfo();
+            }
+        },
+
         "stack.composeYAML": {
             handler() {
                 if (this.editorFocus) {
@@ -940,6 +1009,7 @@ export default {
     },
     mounted() {
         if (this.isAdd) {
+            this.loadPlatformInfo();
             this.processing = false;
             this.isEditMode = true;
 
@@ -1104,7 +1174,51 @@ export default {
             this.$refs.progressTerminal?.hideWithTimeout();
         },
 
+        /**
+         * The agent's platform and default mode, for the platform picker.
+         * An older agent does not answer: the picker then shows no host.
+         * @returns {void}
+         */
+        loadPlatformInfo() {
+            const endpoint = this.endpoint;
+            this.$root.emitAgent(endpoint, "platformInfo", (res) => {
+                if (res?.ok && endpoint === this.endpoint) {
+                    this.hostPlatform = res.hostPlatform;
+                    this.platformDefaultMode = res.settings?.defaultMode || "native";
+                }
+            });
+        },
+
+        /**
+         * @param {string} mode A platform mode
+         * @returns {string} Its label
+         */
+        platformModeLabel(mode) {
+            const keys = { native: "platformNative",
+                auto: "platformAuto" };
+            return keys[mode] ? this.$t(keys[mode]) : this.$t("platformForce", [ mode ]);
+        },
+
+        isForeignPlatform(platform) {
+            return !!this.hostPlatform && platform.split("/")[1] !== this.hostPlatform.split("/")[1];
+        },
+
+        /** Show what Deploy would choose for each service */
+        previewPlatform() {
+            this.platformPreviewLoading = true;
+            this.$root.emitAgent(this.endpoint, "stackPlatformPreview", this.stack.name, (res) => {
+                this.platformPreviewLoading = false;
+                if (res.ok) {
+                    this.platformPreview = res.preview;
+                } else {
+                    this.$root.toastRes(res);
+                }
+            });
+        },
+
         loadStack() {
+            this.loadPlatformInfo();
+            this.platformPreview = null;
             this.processing = true;
             this.$root.emitAgent(this.endpoint, "getStack", this.stack.name, (res) => {
                 if (res.ok) {
@@ -1613,6 +1727,15 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.platform-row ul li {
+    margin-bottom: 4px;
+}
+
+.platform-reason {
+    color: #9aa0a6;
+    overflow-wrap: anywhere;
+}
+
 .compose-invalid-message {
     white-space: pre-wrap;
     word-break: break-word;

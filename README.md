@@ -46,6 +46,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 **Docker hosts**
 - 🕷️ Multiple agents: manage stacks on several Docker hosts from one interface, grouped per agent
 - 🐳 Agent Maintenance: containers, images, networks and volumes of each agent; pull, remove, prune
+- 🧩 CPU platform per stack (opt-in, Settings → Platform): Auto runs an image built only for another CPU (e.g. AMD64-only on a Raspberry Pi) under QEMU, or force amd64/arm64/armv7; QEMU is installed on the host only when you choose. Dockge adds a generated `.dockge.platform.yaml`, so a hand-run `docker compose up` leaves it out
 - 🗺️ Network map (Agent Maintenance → Networks): which stacks share each network, with its subnet, gateway and each container's IP address
 - 🛡️ "Prune all" keeps the images and volumes your stacks use, even for a stack that is down or runs only on demand
 - 🧹 Dangling images are pruned after each Update

@@ -16,6 +16,7 @@ import { Settings } from "../settings";
 import { RegistryLogins } from "../registry-login";
 import { networkOverview } from "../network-overview";
 import { StackBackup } from "../stack-backup";
+import { getEmulationStatus, getHostPlatform, getPlatformSettings, installEmulation, isPlatformMode, setPlatformSettings, testPlatform, uninstallEmulation } from "../platform";
 
 /**
  * Answer a failed registry login or logout. Docker's error text goes as plain text: the client would
@@ -621,6 +622,124 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 callbackResult({
                     ok: true,
                     msg: "Service " + serviceName + " restarted"
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // CPU platform and QEMU emulation of this node (platform.ts)
+        agentSocket.on("platformInfo", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    hostPlatform: await getHostPlatform(),
+                    settings: await getPlatformSettings(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("platformEmulationStatus", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    status: await getEmulationStatus(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("platformSetSettings", async (input : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(input) !== "object" || input === null) {
+                    throw new ValidationError("Invalid settings");
+                }
+                const data = input as Record<string, unknown>;
+                await setPlatformSettings({
+                    defaultMode: isPlatformMode(data.defaultMode) ? data.defaultMode : undefined,
+                    autoInstallEmulation: typeof(data.autoInstallEmulation) === "boolean" ? data.autoInstallEmulation : undefined,
+                });
+                callbackResult({
+                    ok: true,
+                    msg: "Saved",
+                    msgi18n: true,
+                    settings: await getPlatformSettings(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("platformInstallEmulation", async (platforms : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (!Array.isArray(platforms) || platforms.length === 0 || !platforms.every((p) => typeof(p) === "string" && /^[a-z0-9/]+$/.test(p))) {
+                    throw new ValidationError("Invalid platform list");
+                }
+                const output = await installEmulation(platforms as string[]);
+                callbackResult({
+                    ok: true,
+                    msg: "emulationInstalled",
+                    msgi18n: true,
+                    output,
+                    status: await getEmulationStatus(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("platformUninstallEmulation", async (emulators : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (!Array.isArray(emulators) || !emulators.every((e) => typeof(e) === "string")) {
+                    throw new ValidationError("Invalid emulator list");
+                }
+                const output = await uninstallEmulation(emulators as string[]);
+                callbackResult({
+                    ok: true,
+                    msg: "emulationRemoved",
+                    msgi18n: true,
+                    output,
+                    status: await getEmulationStatus(),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("platformTest", async (platform : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(platform) !== "string" || !/^linux\/[a-z0-9]+(\/v[0-9])?$/.test(platform)) {
+                    throw new ValidationError("Invalid platform");
+                }
+                callbackResult({
+                    ok: true,
+                    result: await testPlatform(platform),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // What Deploy would choose for each service; writes and installs nothing
+        agentSocket.on("stackPlatformPreview", async (stackName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+                const stack = await Stack.getStack(server, stackName);
+                callbackResult({
+                    ok: true,
+                    preview: await stack.preparePlatform(undefined, true),
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);

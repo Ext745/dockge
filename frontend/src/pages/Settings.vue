@@ -92,6 +92,9 @@ export default {
                 registryLogins: {
                     title: this.$t("registryLogins"),
                 },
+                platform: {
+                    title: this.$t("platformSettings"),
+                },
                 api: {
                     title: this.$t("API"),
                 },

@@ -21,6 +21,7 @@ import About from "./components/settings/About.vue";
 const ApiSettings = () => import("./components/settings/Updates.vue");
 const ImageUpdates = () => import("./components/settings/ImageUpdates.vue");
 const RegistryLogins = () => import("./components/settings/RegistryLogins.vue");
+const Platform = () => import("./components/settings/Platform.vue");
 
 const routes = [
     {
@@ -117,6 +118,10 @@ const routes = [
                             {
                                 path: "registryLogins",
                                 component: RegistryLogins,
+                            },
+                            {
+                                path: "platform",
+                                component: Platform,
                             },
                             {
                                 path: "api",

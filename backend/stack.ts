@@ -31,6 +31,11 @@ import { applyStackOwner, createBindMountDirs, permissionError, STACK_DIR_MODE, 
 import { emptyDirAsRoot, needsRootHelper } from "./root-helper";
 import { refusedRegistry } from "./registry-login";
 import { StackBackup, StackFiles } from "./stack-backup";
+import {
+    binfmtInstallArgs, buildOverrideYAML, EmulationStatus, getEmulationStatus, getHostPlatform, getPlatformSettings,
+    getStackPlatformMode, normalizePlatform, PLATFORM_OVERRIDE_FILE, PlatformMode, PreparedPlatform,
+    resolvePlatforms, writeOverride,
+} from "./platform";
 
 /**
  * The error of a failed compose command. When a registry refused the pull, say so and point to the
@@ -567,6 +572,7 @@ export class Stack {
     async deploy(socket : DockgeSocket, forceRecreate = false) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
+        await this.preparePlatform(socket);
         const extra = forceRecreate ? [ "--force-recreate" ] : [];
         const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans", ...extra), this.path);
         if (exitCode !== 0) {
@@ -842,19 +848,157 @@ export class Stack {
     }
 
     getComposeOptions(command : string, ...extraOptions : string[]) {
+        return [ "compose", ...this.composeGlobalOptions(), command, ...extraOptions ];
+    }
+
+    /**
+     * `docker compose` options before the command: the env files, and the
+     * generated platform file (platform.ts) when there is one.
+     * @param withPlatformFile Add .dockge.platform.yaml if it exists
+     * @returns The options
+     */
+    composeGlobalOptions(withPlatformFile = true) : string[] {
         //--env-file ./../global.env --env-file .env
-        let options = [ "compose", command, ...extraOptions ];
+        const options : string[] = [];
         if (fs.existsSync(path.join(this.server.stacksDir, "global.env"))) {
+            options.push("--env-file", "../global.env");
             if (fs.existsSync(path.join(this.path, ".env"))) {
-                options.splice(1, 0, "--env-file", "./.env");
+                options.push("--env-file", "./.env");
             }
-            options.splice(1, 0, "--env-file", "../global.env");
+        }
+        if (withPlatformFile && fs.existsSync(path.join(this.path, PLATFORM_OVERRIDE_FILE))) {
+            // -f turns off compose's own loading of the override file: name it too
+            options.push("-f", this._composeFileName);
+            if (fs.existsSync(path.join(this.path, this._composeOverrideFileName))) {
+                options.push("-f", this._composeOverrideFileName);
+            }
+            options.push("-f", PLATFORM_OVERRIDE_FILE);
         }
         return options;
     }
 
+    /** @returns The stack's platform mode: x-dockge.platform, else the node default */
+    async getPlatformMode() : Promise<PlatformMode> {
+        return getStackPlatformMode(this.composeYAML) ?? (await getPlatformSettings()).defaultMode;
+    }
+
+    /**
+     * Decide each service's platform and write (or remove) .dockge.platform.yaml.
+     * When a platform needs emulation the host lacks, install it if the node
+     * allows that, else warn. Never blocks the action: compose reports real errors.
+     * @param socket Gets the install output in the stack's terminal, and warnings
+     * @param dryRun Only work it out (Check platforms): write nothing, install nothing
+     * @returns What was decided
+     */
+    async preparePlatform(socket? : DockgeSocket, dryRun = false) : Promise<PreparedPlatform> {
+        const mode = await this.getPlatformMode();
+        const result : PreparedPlatform = {
+            mode,
+            hostPlatform: "",
+            decisions: [],
+            foreignPlatforms: [],
+        };
+        if (!this.isManagedByDockge) {
+            return result;
+        }
+        try {
+            result.hostPlatform = await getHostPlatform();
+            if (mode === "native") {
+                if (!dryRun) {
+                    await writeOverride(this.path, null);
+                }
+                return result;
+            }
+
+            // The resolved services (variables filled in), without the old platform file
+            const res = await childProcessAsync.spawn("docker", [ "compose", ...this.composeGlobalOptions(false), "config", "--format", "json" ], {
+                cwd: this.path,
+                encoding: "utf-8",
+                timeout: 60000,
+            });
+            const config = JSON.parse(res.stdout?.toString() || "{}");
+
+            // Services with their own platform: (in compose.yaml or the override file)
+            const userPlatforms = new Set<string>();
+            for (const text of [ this.composeYAML, this.composeOverrideYAML ]) {
+                try {
+                    for (const [ name, svc ] of Object.entries(yaml.parse(text)?.services || {})) {
+                        if (svc && typeof svc === "object" && "platform" in svc) {
+                            userPlatforms.add(name);
+                        }
+                    }
+                } catch {
+                    // compose config above already read it
+                }
+            }
+
+            result.decisions = await resolvePlatforms(config.services || {}, mode, result.hostPlatform, userPlatforms);
+            const hostArch = result.hostPlatform.split("/")[1];
+            result.foreignPlatforms = [ ...new Set(result.decisions.map((d) => normalizePlatform(d.platform))) ]
+                .filter((p) => p.split("/")[1] !== hostArch);
+            if (dryRun) {
+                return result;
+            }
+
+            await writeOverride(this.path, result.decisions.length === 0 ? null : buildOverrideYAML(mode, result.hostPlatform, result.decisions));
+            for (const d of result.decisions) {
+                log.info("platform", `[${this.name}] ${d.service}: ${d.platform} (${d.reason})`);
+            }
+            if (result.foreignPlatforms.length > 0) {
+                await this.ensureEmulation(result.foreignPlatforms, socket);
+            }
+        } catch (e) {
+            log.warn("platform", `[${this.name}] cannot prepare platforms: ${e instanceof Error ? e.message : e}`);
+            if (dryRun) {
+                throw e;
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Make sure the host can run these platforms (QEMU via tonistiigi/binfmt).
+     * @param platforms Platforms other than the host's
+     * @param socket For the terminal output and warnings
+     */
+    protected async ensureEmulation(platforms : string[], socket? : DockgeSocket) {
+        const warn = (msg : string) => {
+            log.warn("platform", `[${this.name}] ${msg}`);
+            socket?.emitAgent("permissionWarning", { stackName: this.name,
+                msg });
+        };
+        let status : EmulationStatus;
+        try {
+            status = await getEmulationStatus();
+        } catch (e) {
+            warn(`Cannot check emulation for ${platforms.join(", ")}: ${e instanceof Error ? e.message : e}`);
+            return;
+        }
+        const missing = platforms.filter((p) => !status.supported.some((s) => s.split("/")[1] === p.split("/")[1]));
+        if (missing.length === 0) {
+            return;
+        }
+        if (!(await getPlatformSettings()).autoInstallEmulation) {
+            warn(`Needs emulation for ${missing.join(", ")}, which this host lacks. Install it in Settings → Platform.`);
+            return;
+        }
+        if (status.foreignHandlers.length > 0) {
+            warn(`Needs emulation for ${missing.join(", ")}, but the host has other binfmt handlers (${status.foreignHandlers.join(", ")}), so QEMU is not installed automatically. Install it in Settings → Platform if you want it.`);
+            return;
+        }
+        log.info("platform", `[${this.name}] installing QEMU emulation for ${missing.join(", ")}`);
+        if (socket) {
+            await Terminal.exec(this.server, socket, getComposeTerminalName(socket.endpoint, this.name), "docker", binfmtInstallArgs(missing), this.path);
+        } else {
+            await childProcessAsync.spawn("docker", binfmtInstallArgs(missing), { encoding: "utf-8",
+                timeout: 300000 });
+        }
+    }
+
     async update(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        // Before the pull, so it pulls each service's chosen platform
+        await this.preparePlatform(socket);
         const pull = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("pull"), this.path);
         let exitCode = pull.exitCode;
         if (exitCode !== 0) {
@@ -902,6 +1046,7 @@ export class Stack {
     async start(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
+        await this.preparePlatform(socket);
         const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
             throw composeFailure("Failed to start, please check the terminal output for more information.", output);
@@ -1040,7 +1185,7 @@ export class Stack {
     async startService(socket: DockgeSocket, serviceName: string) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         this.prepareBindMounts(socket);
-        const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", serviceName ], this.path);
+        const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", serviceName), this.path);
         if (exitCode !== 0) {
             throw composeFailure(`Failed to start service ${serviceName}, please check logs for more information.`, output);
         }
