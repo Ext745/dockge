@@ -2,14 +2,12 @@
 This is Ext745/dockge, a fork of darthrater78/dockge. See PORTING.md for
 the hamphh/dockge 1.2 port summary — complete as of 2026-09-01, nothing
 left open. On top of that, this fork has its own original/ported-from-
-elsewhere work (node-to-node stack transfer, terminal clipboard/log-export
-tooling, and the reliability fixes layered onto them) — see the
-"This fork — Ext745/dockge" section near the top of README.md for the
-current, up-to-date list; that section is the canonical changelog, not a
-separate doc.
+elsewhere work. README's "Features" list (grouped by area, no version
+numbers) says what Dockge does; its "Version History" table is the
+changelog; "Credits" says where each part comes from.
 
 Currently on `master`, synced with darthrater78/dockge through their
-v2.4.2, released through this fork's own v2.12.6
+v2.4.2, released through this fork's own v2.13.1
 (`ghcr.io/ext745/dockge`). Typecheck/lint clean project-wide (0 eslint
 errors), all changes live-tested against real Docker agents.
 
@@ -46,13 +44,12 @@ Standing rules:
   the in-app update check (`backend/check-version.ts`) reads this
   fork's GitHub Releases - a tag alone is invisible to it.
 - Every release also gets a row in README's "Version History" table
-  (version, date, one-line summary, link to its GitHub Release), in
-  the same commit as the version bump. Each user-visible change or fix
-  also gets a bullet in README's Features list (`(Ext745/dockge X.Y.Z 🆕)`;
-  a release with several bullets gets one `**Ext745/dockge X.Y.Z** 🆕`
-  line with them nested under it, list kept in version order)
-  and fixes go in the bug-fix paragraph under the fork table - the
-  Features list is where users actually look.
+  (version link, date, type: Feature/Fix/Sync/Security, one short line),
+  in the same commit as the version bump. A new user-visible feature
+  also gets a bullet in the matching group of README's Features list,
+  with no version number. Keep version numbers out of the rest of the
+  README (only the pinned image tags carry one). Screenshots go in
+  docs/screenshots.md, not the README (it keeps only the hero image).
 - Tag namespace: darthrater78 and this fork both tag `vX.Y.Z`, and their
   v2.2.0/v2.3.0 are different commits from ours. `git fetch origin`
   keeps our local tags; always pick a release version above both.
