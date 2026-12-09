@@ -16,6 +16,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 
 **Stacks and compose files**
 - 🧑‍💼 Create, edit, start, stop, restart, update and delete `compose.yaml` stacks
+- 🎛️ Start, stop and restart each service of a stack on its own; every service card shows its restart policy, with what it does after a reboot
 - 📙 File based: your compose files stay on your drive as usual, and plain `docker compose` keeps working on them
 - ⌨️ Compose editor with `.env` and `compose.override.yaml`, form editors that change only what you edited, a full-screen mode, and **Format** / "Format on save"
 - ✅ Compose check before Save and Deploy: `docker compose config` reads the edited file first, so a typo blocks Deploy with compose's own error

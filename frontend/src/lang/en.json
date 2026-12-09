@@ -344,5 +344,9 @@
     "proxyNetworkHelp": "A new stack's template joins this network as an external network, so a reverse proxy on it can reach the stack. The network must already exist on the node where the stack runs (docker network create proxy). Leave empty to turn this off.",
     "invalidNetworkName": "Not a valid network name: use letters, digits, '_', '.' and '-', starting with a letter or digit.",
     "refresh": "Refresh",
-    "networkMapUnsupported": "This agent runs an older Dockge without the network map. Update it to see its networks here."
+    "networkMapUnsupported": "This agent runs an older Dockge without the network map. Update it to see its networks here.",
+    "restartPolicyTipNo": "Stays stopped after a reboot or Docker restart",
+    "restartPolicyTipAlways": "Always starts again after a reboot or Docker restart",
+    "restartPolicyTipUnlessStopped": "Starts again after a reboot or Docker restart, unless you stopped it before",
+    "restartPolicyTipOnFailure": "Restarts only if it crashes. Stays stopped after a reboot or Docker restart"
 }

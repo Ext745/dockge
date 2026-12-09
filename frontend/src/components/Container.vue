@@ -9,6 +9,9 @@
                 </div>
                 <div v-if="!isEditMode">
                     <span class="badge me-1" :class="bgStyle">{{ status }}</span>
+                    <span class="restart-policy me-2" :title="restartPolicyTip">
+                        <font-awesome-icon icon="rotate" class="me-1" />{{ restartPolicyLabel }}
+                    </span>
 
                     <template v-for="port in (ports ?? envsubstService.ports)" :key="port">
                         <a v-if="parsePort(port).url" :href="parsePort(port).url" target="_blank" rel="noopener">
@@ -340,6 +343,54 @@ export default defineComponent({
             return this.envsubstJSONConfig.services[this.name];
         },
 
+        /**
+         * The service's restart policy in the compose file. Docker uses "no"
+         * when the file sets none. Ported from ethanpil/dockge-mod ed8ff70.
+         * @returns {string} For example "unless-stopped"
+         */
+        restartPolicy() {
+            const value = this.envsubstService.restart;
+            // YAML 1.1 reads an unquoted no as false
+            if (value === undefined || value === null || value === false || value === "") {
+                return "no";
+            }
+            return String(value);
+        },
+
+        /** @returns {string} The restart policy as shown on the card */
+        restartPolicyLabel() {
+            const policy = this.restartPolicy;
+            const labels = {
+                "no": "restartPolicyNo",
+                "always": "restartPolicyAlways",
+                "unless-stopped": "restartPolicyUnlessStopped",
+            };
+            if (labels[policy]) {
+                return this.$t(labels[policy]);
+            }
+            if (policy.startsWith("on-failure")) {
+                const retries = policy.split(":")[1];
+                return this.$t("restartPolicyOnFailure") + (retries ? ` (${retries})` : "");
+            }
+            return policy;
+        },
+
+        /** @returns {string} What the policy does after a reboot, for the tooltip */
+        restartPolicyTip() {
+            const policy = this.restartPolicy;
+            let tip = "";
+            if (policy === "no") {
+                tip = this.$t("restartPolicyTipNo");
+            } else if (policy === "always") {
+                tip = this.$t("restartPolicyTipAlways");
+            } else if (policy === "unless-stopped") {
+                tip = this.$t("restartPolicyTipUnlessStopped");
+            } else if (policy.startsWith("on-failure")) {
+                tip = this.$t("restartPolicyTipOnFailure");
+            }
+            return this.$t("restartPolicy") + ": " + policy + (tip ? ". " + tip : "");
+        },
+
         imageName() {
             if (this.envsubstService.image) {
                 return this.envsubstService.image.split(":")[0];
@@ -438,6 +489,14 @@ export default defineComponent({
 
 <style scoped lang="scss">
 @import "../styles/vars";
+
+// The restart policy explains itself in a tooltip
+.restart-policy {
+    font-size: 12px;
+    color: $dark-font-color3;
+    cursor: help;
+    white-space: nowrap;
+}
 
 .container {
     .image {
