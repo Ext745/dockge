@@ -49,6 +49,7 @@
                         <b-tab active lazy :title="$t(info.name, 2)">
                             <div class="mt-4">
                                 <DockerArtefact :ref="info.name" :endpoint="endpoint" :artefact="info" />
+                                <NetworkMap v-if="info.name === DockerArtefactInfos.Network.name" :endpoint="endpoint" />
                             </div>
                         </b-tab>
                     </template>
@@ -65,11 +66,13 @@ import { getAgentMaintenanceTerminalName } from "../../../common/util-common";
 import { DockerArtefactInfos } from "../../../common/types";
 import DockerArtefact from "../components/DockerArtefact.vue";
 import ProgressTerminal from "../components/ProgressTerminal.vue";
+import NetworkMap from "../components/NetworkMap.vue";
 
 export default defineComponent({
     components: {
         DockerArtefact,
-        ProgressTerminal
+        ProgressTerminal,
+        NetworkMap
     },
 
     setup() {

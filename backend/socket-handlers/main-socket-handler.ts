@@ -23,6 +23,7 @@ import fs, { promises as fsAsync } from "fs";
 import path from "path";
 import { generateTwoFASecret, verifyTwoFAToken, twoFAVerifyOptions } from "../two-fa";
 import { writeSecretFile } from "../stack-permissions";
+import { isNetworkName } from "../../common/util-common";
 
 async function verifyTurnstileToken(token: string, clientIP: string, secretKey: string): Promise<boolean> {
     if (!token) {
@@ -380,6 +381,14 @@ export class MainSocketHandler extends SocketHandler {
                 }
                 delete data.globalENV;
 
+                // Shared proxy network for new stacks: a docker network name, or empty
+                if (data.proxyNetwork !== undefined) {
+                    data.proxyNetwork = String(data.proxyNetwork ?? "").trim();
+                    if (data.proxyNetwork !== "" && !isNetworkName(data.proxyNetwork)) {
+                        throw new ValidationError("invalidNetworkName");
+                    }
+                }
+
                 await Settings.setSettings("general", data);
 
                 callback({
@@ -390,12 +399,7 @@ export class MainSocketHandler extends SocketHandler {
                 server.sendInfo(socket);
 
             } catch (e) {
-                if (e instanceof Error) {
-                    callback({
-                        ok: false,
-                        msg: e.message,
-                    });
-                }
+                callbackError(e, callback);
             }
         });
 

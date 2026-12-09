@@ -314,6 +314,16 @@ export function getAgentMaintenanceTerminalName(endpoint : string) {
     return "agent-maintenance-" + endpoint;
 }
 
+/**
+ * Check that a name is a valid docker network name, which also makes it
+ * safe in a compose file without quotes.
+ * @param name The network name
+ * @returns True when docker accepts the name
+ */
+export function isNetworkName(name : string) : boolean {
+    return /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name) && name.length <= 128;
+}
+
 export function copyYAMLComments(doc : Document, src : Document) {
     doc.comment = src.comment;
     doc.commentBefore = src.commentBefore;

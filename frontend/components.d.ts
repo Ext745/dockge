@@ -36,6 +36,7 @@ declare module 'vue' {
     Login: typeof import('./src/components/Login.vue')['default']
     MobileStackList: typeof import('./src/components/MobileStackList.vue')['default']
     NetworkInput: typeof import('./src/components/NetworkInput.vue')['default']
+    NetworkMap: typeof import('./src/components/NetworkMap.vue')['default']
     PortConflictBanner: typeof import('./src/components/PortConflictBanner.vue')['default']
     ProgressTerminal: typeof import('./src/components/ProgressTerminal.vue')['default']
     RegistryLogins: typeof import('./src/components/settings/RegistryLogins.vue')['default']

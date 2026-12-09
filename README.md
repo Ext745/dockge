@@ -21,6 +21,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 - ✅ Compose check before Save and Deploy: `docker compose config` reads the edited file first, so a typo blocks Deploy with compose's own error
 - 🛑 Port check on Save and Deploy, and a banner listing every host port that two running stacks publish (including ports set through `.env`, override files and ranges)
 - 🏪 Convert `docker run …` commands into `compose.yaml`
+- 🔌 Shared proxy network (Settings → General): new stacks join it as an external network, ready for a reverse proxy on it
 
 **Updates**
 - ☁️ Update available: stacks whose images have a newer version on their registry are marked in the stack list and on the stack page; checked every 6 hours on every node (Settings → Image updates)
@@ -43,6 +44,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 **Docker hosts**
 - 🕷️ Multiple agents: manage stacks on several Docker hosts from one interface, grouped per agent
 - 🐳 Agent Maintenance: containers, images, networks and volumes of each agent; pull, remove, prune
+- 🗺️ Network map (Agent Maintenance → Networks): which stacks share each network, with its subnet, gateway and each container's IP address
 - 🛡️ "Prune all" keeps the images and volumes your stacks use, even for a stack that is down or runs only on demand
 - 🧹 Dangling images are pruned after each Update
 - 🙈 `dockge.status.ignore=true` label leaves a service out of its stack's status

@@ -532,7 +532,8 @@ import {
     copyYAMLComments, envsubstYAML,
     getCombinedTerminalName,
     getComposeTerminalName,
-    RUNNING
+    RUNNING,
+    isNetworkName
 } from "../../../common/util-common";
 import { BModal, BDropdown, BDropdownItem, BDropdownDivider } from "bootstrap-vue-next";
 import NetworkInput from "../components/NetworkInput.vue";
@@ -551,6 +552,21 @@ services:
       - "8080:80"
 `;
 const envDefault = "# VARIABLE=value #comment";
+
+/**
+ * The template of a new stack, joined to the shared proxy network.
+ * Ported from ethanpil/dockge-mod 97aa1a8.
+ * @param {string} network A valid network name
+ * @returns {string} The compose file
+ */
+function proxyTemplate(network) {
+    return template + `    networks:
+      - ${network}
+networks:
+  ${network}:
+    external: true
+`;
+}
 
 let yamlErrorTimeout = null;
 
@@ -933,6 +949,10 @@ export default {
 
             this.yamlCodeChange();
 
+            if (composeYAML === template) {
+                this.applyProxyNetwork();
+            }
+
         } else {
             this.stack.name = this.$route.params.stackName;
             this.loadStack();
@@ -945,6 +965,23 @@ export default {
 
     },
     methods: {
+        /**
+         * Put the shared proxy network from Settings into the template of a
+         * new stack. Only an untouched template changes, because the user
+         * may have typed while the settings loaded.
+         * @returns {void}
+         */
+        applyProxyNetwork() {
+            this.$root.getSocket().emit("getSettings", (res) => {
+                const network = res?.ok ? res.data?.proxyNetwork : "";
+                if (!network || !isNetworkName(network) || !this.isAdd || this.stack.composeYAML !== template) {
+                    return;
+                }
+                this.stack.composeYAML = proxyTemplate(network);
+                this.yamlCodeChange();
+            });
+        },
+
         /**
          * Whether a section is visible. Desktop shows everything; mobile shows the selected tab.
          * @param {string} tab Section's tab

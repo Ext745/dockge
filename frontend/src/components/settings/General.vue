@@ -57,6 +57,23 @@
                 <div class="form-text"></div>
             </div>
 
+            <!-- Shared proxy network for new stacks -->
+            <div class="mb-4">
+                <label class="form-label" for="proxyNetwork">
+                    {{ $t("proxyNetwork") }}
+                </label>
+                <input
+                    id="proxyNetwork"
+                    v-model="settings.proxyNetwork"
+                    class="form-control"
+                    :class="{ 'is-invalid': proxyNetworkInvalid }"
+                    placeholder="proxy"
+                    autocomplete="off"
+                />
+                <div v-if="proxyNetworkInvalid" class="invalid-feedback">{{ $t("invalidNetworkName") }}</div>
+                <div class="form-text">{{ $t("proxyNetworkHelp") }}</div>
+            </div>
+
             <!-- Save Button -->
             <div>
                 <button class="btn btn-primary" type="submit">
@@ -71,6 +88,7 @@
 
 import dayjs from "dayjs";
 import { timezoneList } from "../../util-frontend";
+import { isNetworkName } from "../../../../common/util-common";
 
 export default {
     components: {
@@ -95,7 +113,11 @@ export default {
         },
         guessTimezone() {
             return dayjs.tz.guess();
-        }
+        },
+        proxyNetworkInvalid() {
+            const name = (this.settings.proxyNetwork ?? "").trim();
+            return name !== "" && !isNetworkName(name);
+        },
     },
 
     methods: {

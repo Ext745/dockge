@@ -14,6 +14,7 @@ import { archiveFormat, createStackArchive, extractTarGz, restoreStackData } fro
 import { ImageUpdateChecker } from "../image-update-checker";
 import { Settings } from "../settings";
 import { RegistryLogins } from "../registry-login";
+import { networkOverview } from "../network-overview";
 
 /**
  * Answer a failed registry login or logout. Docker's error text goes as plain text: the client would
@@ -774,6 +775,21 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }, callback);
 
                 server.sendStackList();
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Networks with their subnets, containers and the stacks that use
+        // them, for the network map. An agent older than this does not
+        // answer; the page then shows only the plain network list.
+        agentSocket.on("getNetworkOverview", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    networks: await networkOverview(server),
+                }, callback);
             } catch (e) {
                 callbackError(e, callback);
             }

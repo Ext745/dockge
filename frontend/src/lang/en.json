@@ -327,5 +327,22 @@
     "registryLoginRemove": "Remove",
     "registryLoginRemoveMsg": "Remove the login for {0}? Pulls of its private images will fail until you log in again.",
     "registryLoginSaved": "Login saved",
-    "registryLoginRemoved": "Login removed"
+    "registryLoginRemoved": "Login removed",
+    "networkMap": "Network map",
+    "networkMapNote": "Networks the stacks of this agent use. Networks that two or more stacks share come first; select one to see its containers and addresses.",
+    "sharedNetwork": "shared",
+    "otherProject": "A compose project that is not a stack of this agent",
+    "subnet": "Subnet",
+    "gateway": "Gateway",
+    "networkInternal": "internal",
+    "networkAttachable": "attachable",
+    "noContainersOnNetwork": "No containers on this network.",
+    "noStackNetworks": "No stack uses a network here yet.",
+    "ipAddress": "IP address",
+    "stacksColumn": "Stacks",
+    "proxyNetwork": "Shared proxy network",
+    "proxyNetworkHelp": "A new stack's template joins this network as an external network, so a reverse proxy on it can reach the stack. The network must already exist on the node where the stack runs (docker network create proxy). Leave empty to turn this off.",
+    "invalidNetworkName": "Not a valid network name: use letters, digits, '_', '.' and '-', starting with a letter or digit.",
+    "refresh": "Refresh",
+    "networkMapUnsupported": "This agent runs an older Dockge without the network map. Update it to see its networks here."
 }
