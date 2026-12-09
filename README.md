@@ -446,6 +446,7 @@ Full notes for each release are on [GitHub Releases](https://github.com/Ext745/d
 
 | Version | Date | Type | What changed |
 |---|---|---|---|
+| [2.13.2](https://github.com/Ext745/dockge/releases/tag/v2.13.2) | 2026-12-08 | Fix | Registry logins page was blank with two or more agents; Image updates help points to Registry logins |
 | [2.13.1](https://github.com/Ext745/dockge/releases/tag/v2.13.1) | 2026-12-05 | Fix | Registry logins page uses the same styling as the other settings pages |
 | [2.13.0](https://github.com/Ext745/dockge/releases/tag/v2.13.0) | 2026-12-05 | Feature | Node-to-node transfer copies named volumes and bind-mounted data; registry logins for private registries |
 | [2.12.6](https://github.com/Ext745/dockge/releases/tag/v2.12.6) | 2026-11-15 | Fix | Converting `docker run` commands kept quotes inside arguments (`--sysctl`, labels, log options…); vue-i18n 11 security update |
