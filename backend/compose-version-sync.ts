@@ -1,5 +1,5 @@
 import { log } from "./log";
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import yaml from "yaml";
 import fs from "fs";
 import path from "path";

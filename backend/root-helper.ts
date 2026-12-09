@@ -1,4 +1,4 @@
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { execFile } from "child_process";
 import path from "path";
 import { selfContainerId } from "./self-container";

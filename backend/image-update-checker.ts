@@ -1,4 +1,4 @@
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import crypto from "crypto";
 import fs from "fs";
 import os from "os";

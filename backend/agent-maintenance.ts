@@ -4,7 +4,7 @@ import { getAgentMaintenanceTerminalName } from "../common/util-common";
 import { DockgeSocket } from "./util-server";
 import { Terminal } from "./terminal";
 import { log } from "./log";
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { describeCleanup, pruneAllBuildCache, removeUnusedImages, removeUnusedVolumes } from "./image-protection";
 
 export class AgentMaintenance {

@@ -71,7 +71,14 @@ export function callbackError(error : unknown, callback : unknown) {
             msgi18n: true,
         });
     } else {
+        // Anything else thrown (a string, say) still has to be answered,
+        // or the browser keeps waiting with its spinner on
         log.debug("console", "Unknown error: " + error);
+        callback({
+            ok: false,
+            msg: String(error),
+            msgi18n: true,
+        });
     }
 }
 

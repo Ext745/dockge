@@ -1,4 +1,4 @@
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { promises as fsAsync } from "fs";
 import os from "os";
 import path from "path";

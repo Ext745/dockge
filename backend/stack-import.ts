@@ -1,4 +1,4 @@
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { promises as fsAsync } from "fs";
 import path from "path";
 import { isMap, isScalar, isSeq, parseDocument, Document, Scalar, YAMLMap } from "yaml";

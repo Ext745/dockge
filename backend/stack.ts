@@ -22,7 +22,7 @@ import {
     UNKNOWN
 } from "../common/util-common";
 import { InteractiveTerminal, Terminal } from "./terminal";
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { Settings } from "./settings";
 import { ServiceData } from "../common/types";
 import { LABEL_STATUS_IGNORE } from "../common/compose-labels";

@@ -23,7 +23,7 @@
 import fs, { promises as fsAsync } from "fs";
 import path from "path";
 import * as tar from "tar";
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { DockgeServer } from "./dockge-server";
 import { Stack } from "./stack";
 import { log } from "./log";

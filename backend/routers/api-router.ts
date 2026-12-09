@@ -6,7 +6,7 @@ import { log } from "../log";
 import { ValidationError } from "../util-server";
 import { UNKNOWN, CREATED_FILE, CREATED_STACK, RUNNING, EXITED, RUNNING_AND_EXITED, UNHEALTHY } from "../../common/util-common";
 import { Agent } from "../models/agent";
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "../child-process";
 import crypto from "crypto";
 import { VersionSyncHistoryService } from "../version-sync-history-service";
 import { scanStack, scanAllStacks, syncComposeFile } from "../compose-version-sync";

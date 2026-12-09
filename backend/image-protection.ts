@@ -1,4 +1,4 @@
-import childProcessAsync from "promisify-child-process";
+import childProcessAsync from "./child-process";
 import { parseDocument } from "yaml";
 import { DockgeServer } from "./dockge-server";
 import { Stack } from "./stack";
