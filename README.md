@@ -451,6 +451,7 @@ Full notes for each release are on [GitHub Releases](https://github.com/Ext745/d
 
 | Version | Date | Type | What changed |
 |---|---|---|---|
+| [2.14.0](https://github.com/Ext745/dockge/releases/tag/v2.14.0) | 2026-12-08 | Feature | Network map and shared proxy network; stack file backups with restore; opt-in CPU platform per stack with QEMU; restart policy on service cards; stopped services show "exited"; Docker calls that hang time out; every failed request answers |
 | [2.13.2](https://github.com/Ext745/dockge/releases/tag/v2.13.2) | 2026-12-08 | Fix | Registry logins page was blank with two or more agents; Image updates help points to Registry logins |
 | [2.13.1](https://github.com/Ext745/dockge/releases/tag/v2.13.1) | 2026-12-05 | Fix | Registry logins page uses the same styling as the other settings pages |
 | [2.13.0](https://github.com/Ext745/dockge/releases/tag/v2.13.0) | 2026-12-05 | Feature | Node-to-node transfer copies named volumes and bind-mounted data; registry logins for private registries |
@@ -488,8 +489,8 @@ Full notes for each release are on [GitHub Releases](https://github.com/Ext745/d
 - **[darthrater78/dockge](https://github.com/darthrater78/dockge)**: the base of this fork. Its new code (REST API, Compose Drift Check, 2FA, port-conflict detection, the phone layout, running as a regular user and more) was written by [Claude Code](https://claude.ai/code) under human direction; build history and contributor credits are in [their README](https://github.com/darthrater78/dockge/blob/master/README.md).
 - **This fork** was also written by Claude Code, and ports work from other forks:
   - [hamphh/dockge](https://github.com/hamphh/dockge) 1.2: Agent Maintenance, the ignore-status label, full-screen editor, stack-list filter ([PORTING.md](PORTING.md) has the details and what was left out on purpose)
-  - [NekoSuneProjectsForks/dockge](https://github.com/NekoSuneProjectsForks/dockge): node-to-node transfer (with data) and the interactive progress terminal
-  - [ethanpil/dockge-mod](https://github.com/ethanpil/dockge-mod): registry logins, and three fixes from its code review
+  - [NekoSuneProjectsForks/dockge](https://github.com/NekoSuneProjectsForks/dockge): node-to-node transfer (with data), the interactive progress terminal, the CPU platform switcher, and Docker call timeouts
+  - [ethanpil/dockge-mod](https://github.com/ethanpil/dockge-mod): registry logins, the network map and shared proxy network, stack file backups, the restart policy on service cards, and fixes from its code review
   - [Lorwell/dockge](https://github.com/Lorwell/dockge): the raw-keystroke host console
   - [finder39/dockge](https://github.com/finder39/dockge): the REST API framework (via darthrater78)
 

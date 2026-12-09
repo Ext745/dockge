@@ -7,7 +7,7 @@ numbers) says what Dockge does; its "Version History" table is the
 changelog; "Credits" says where each part comes from.
 
 Currently on `master`, synced with darthrater78/dockge through their
-v2.4.2, released through this fork's own v2.13.1
+v2.4.2, released through this fork's own v2.14.0
 (`ghcr.io/ext745/dockge`). Typecheck/lint clean project-wide (0 eslint
 errors), all changes live-tested against real Docker agents.
 
