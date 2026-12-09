@@ -4,7 +4,7 @@
             <div class="form-text mb-3">{{ $t("registryLoginsNote") }}</div>
 
             <div v-if="$root.agentCount > 1" class="mb-3">
-                <select class="form-select w-auto" :aria-label="$tc('dockgeAgent', 1)" :value="endpoint" @change="changeEndpoint($event.target.value)">
+                <select class="form-select w-auto" :aria-label="$t('dockgeAgent', 1)" :value="endpoint" @change="changeEndpoint($event.target.value)">
                     <option v-for="(agent, agentEndpoint) in $root.agentList" :key="agentEndpoint" :value="agentEndpoint">
                         {{ $root.endpointDisplayFunction(agentEndpoint) }}
                     </option>
