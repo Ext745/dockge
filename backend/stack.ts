@@ -22,7 +22,7 @@ import {
     UNKNOWN
 } from "../common/util-common";
 import { InteractiveTerminal, Terminal } from "./terminal";
-import childProcessAsync from "./child-process";
+import childProcessAsync, { TIMEOUT_PRUNE } from "./child-process";
 import { Settings } from "./settings";
 import { ServiceData } from "../common/types";
 import { LABEL_STATUS_IGNORE } from "../common/compose-labels";
@@ -1037,6 +1037,7 @@ export class Stack {
         try {
             await childProcessAsync.spawn("docker", [ "image", "prune", "-f" ], {
                 encoding: "utf-8",
+                timeout: TIMEOUT_PRUNE,
             });
         } catch (e) {
             log.warn("pruneDanglingImages", `Failed to prune dangling images: ${e instanceof Error ? e.message : "unknown error"}`);

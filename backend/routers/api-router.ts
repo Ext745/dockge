@@ -6,7 +6,7 @@ import { log } from "../log";
 import { ValidationError } from "../util-server";
 import { UNKNOWN, CREATED_FILE, CREATED_STACK, RUNNING, EXITED, RUNNING_AND_EXITED, UNHEALTHY } from "../../common/util-common";
 import { Agent } from "../models/agent";
-import childProcessAsync from "../child-process";
+import childProcessAsync, { TIMEOUT_PRUNE, TIMEOUT_PULL } from "../child-process";
 import crypto from "crypto";
 import { VersionSyncHistoryService } from "../version-sync-history-service";
 import { scanStack, scanAllStacks, syncComposeFile } from "../compose-version-sync";
@@ -464,6 +464,8 @@ export class ApiRouter extends Router {
                         await childProcessAsync.spawn("docker", stack.getComposeOptions(args[0], ...args.slice(1)), {
                             cwd: stack.path,
                             encoding: "utf-8",
+                            // up and pull may pull images
+                            timeout: TIMEOUT_PULL,
                         });
                     }
 
@@ -502,6 +504,7 @@ export class ApiRouter extends Router {
                 // Like "docker system prune -a", except images a Dockge stack uses are kept
                 const result = await childProcessAsync.spawn("docker", [ "system", "prune", "-f" ], {
                     encoding: "utf-8",
+                    timeout: TIMEOUT_PRUNE,
                 });
                 const cache = await pruneAllBuildCache();
                 const images = describeCleanup(await removeUnusedImages(server));

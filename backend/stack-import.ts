@@ -1,4 +1,4 @@
-import childProcessAsync from "./child-process";
+import childProcessAsync, { TIMEOUT_HELPER } from "./child-process";
 import { promises as fsAsync } from "fs";
 import path from "path";
 import { isMap, isScalar, isSeq, parseDocument, Document, Scalar, YAMLMap } from "yaml";
@@ -76,7 +76,9 @@ export async function readHostFile(file : string) : Promise<string> {
         "-v", `${path.dirname(file)}:/src:ro`,
         HELPER_IMAGE, "cat", `/src/${path.basename(file)}`,
     ], { encoding: "utf-8",
-        maxBuffer: 16 * 1024 * 1024 });
+        maxBuffer: 16 * 1024 * 1024,
+        // The first run may pull the helper image
+        timeout: TIMEOUT_HELPER });
     return String(res.stdout ?? "");
 }
 
@@ -94,7 +96,8 @@ async function hostFileExists(file : string) : Promise<boolean> {
             "run", "--rm", "--pull", "missing", "--network", "none",
             "-v", `${path.dirname(file)}:/src:ro`,
             HELPER_IMAGE, "test", "-f", `/src/${path.basename(file)}`,
-        ], { encoding: "utf-8" });
+        ], { encoding: "utf-8",
+            timeout: TIMEOUT_HELPER });
         return true;
     } catch {
         return false;

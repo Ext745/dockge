@@ -1,4 +1,4 @@
-import childProcessAsync from "./child-process";
+import childProcessAsync, { TIMEOUT_HELPER } from "./child-process";
 import { promises as fsAsync } from "fs";
 import http from "http";
 import https from "https";
@@ -192,7 +192,8 @@ async function readPortainerFile(stackPath : string, rel : string) : Promise<str
             const res = await childProcessAsync.spawn("docker", [
                 "run", "--rm", "--pull", "missing", "--network", "none", "-v", `${source}:/pd:ro`,
                 HELPER_IMAGE, "cat", path.posix.join("/pd", inData),
-            ], { encoding: "utf-8" });
+            ], { encoding: "utf-8",
+                timeout: TIMEOUT_HELPER });
             return String(res.stdout ?? "");
         } catch {
             return null;

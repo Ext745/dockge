@@ -1,4 +1,4 @@
-import childProcessAsync from "./child-process";
+import childProcessAsync, { TIMEOUT_PRUNE } from "./child-process";
 import { parseDocument } from "yaml";
 import { DockgeServer } from "./dockge-server";
 import { Stack } from "./stack";
@@ -218,7 +218,8 @@ export async function removeUnusedVolumes(server : DockgeServer) : Promise<strin
 export async function pruneAllBuildCache() : Promise<string> {
     try {
         const res = await childProcessAsync.spawn("docker", [ "builder", "prune", "-a", "-f" ], { encoding: "utf-8",
-            maxBuffer: 16 * 1024 * 1024 });
+            maxBuffer: 16 * 1024 * 1024,
+            timeout: TIMEOUT_PRUNE });
         const out = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
         // Legacy builder: "Total reclaimed space: 95.43MB"; buildx: "Total:\t95.43MB"
         const total = out.match(/^Total(?: reclaimed space)?:\s*(\S+)/m)?.[1];

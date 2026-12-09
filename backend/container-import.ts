@@ -1,4 +1,4 @@
-import childProcessAsync from "./child-process";
+import childProcessAsync, { TIMEOUT_HELPER } from "./child-process";
 import { promises as fsAsync } from "fs";
 import path from "path";
 import { Document, isScalar, isSeq, Scalar } from "yaml";
@@ -36,9 +36,10 @@ export interface GeneratedCompose {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Inspect = any;
 
-async function docker(args : string[]) : Promise<string> {
+async function docker(args : string[], timeout? : number) : Promise<string> {
     const res = await childProcessAsync.spawn("docker", args, { encoding: "utf-8",
-        maxBuffer: 64 * 1024 * 1024 });
+        maxBuffer: 64 * 1024 * 1024,
+        timeout });
     return String(res.stdout ?? "");
 }
 
@@ -498,7 +499,8 @@ export async function importContainer(server : DockgeServer, socket : DockgeSock
     try {
         await docker([ "update", "--restart", "no", c.Id ]);
         if (record.container!.wasRunning) {
-            await docker([ "stop", c.Id ]);
+            // A long stop_grace_period can pass the 2 minute default
+            await docker([ "stop", c.Id ], TIMEOUT_HELPER);
         }
         await docker([ "rename", c.Id, record.container!.renamedTo ]);
     } catch (e) {
