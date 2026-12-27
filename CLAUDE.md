@@ -17,9 +17,13 @@ Standing rules:
   several features have passed socket-only tests while being
   completely broken at the "does it render" level.
 - When live-testing against a real Docker daemon, always point
-  `DOCKER_HOST` at an isolated sidecar (e.g. `docker:27-dind`), never
+  `DOCKER_HOST` at an isolated sidecar (`docker:<major>-dind`), never
   the host's own daemon - it may be running real, unrelated
   infrastructure that shouldn't be disturbed.
+- Test on the current Docker, not a remembered version: `<major>` is the
+  newest stable Docker release, `docker pull` it before each test round
+  (a local copy can be months old), and remove the image afterwards. An
+  older major is only for an extra compatibility check, never instead.
 - The dind sidecar itself runs on the host's daemon: remove it with
   `docker rm -f -v` (dind keeps /var/lib/docker in an anonymous volume;
   without -v every test run leaves ~70 MB-1.5 GB behind), and remove any
