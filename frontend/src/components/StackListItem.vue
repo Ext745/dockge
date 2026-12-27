@@ -17,7 +17,7 @@
 
 <script>
 import Uptime from "./Uptime.vue";
-import { RUNNING } from "../../../common/util-common";
+import { isUp } from "../../../common/util-common";
 import { splitPorts, stackPorts, stackUrl } from "../util-stacks";
 
 // Gap between badges (matches .ports gap) and room kept for the "+N" badge
@@ -105,7 +105,7 @@ export default {
             return this.hiddenPorts.some(port => this.conflictingPorts.has(port));
         },
         isRunning() {
-            return this.stack?.status === RUNNING;
+            return isUp(this.stack?.status);
         },
         hasPortConflict() {
             return this.portList.some(port => this.conflictingPorts.has(port));

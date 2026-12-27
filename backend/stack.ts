@@ -53,6 +53,31 @@ function composeFailure(message : string, output : string) : Error {
     return new Error(message + " " + name + " refused access. If the image is private, add a login under Settings > Registry logins.");
 }
 
+/**
+ * Which of these containers, which all exited with code 0, are finished one-time jobs (a migration, an init
+ * step) rather than services someone stopped. A service with a restart policy only stays exited when it was
+ * stopped, and many exit with code 0 then, so it doesn't count.
+ * @param containerIds Containers that exited with code 0
+ * @returns The IDs of the finished one-time jobs; none when Docker can't tell
+ */
+async function finishedOneShots(containerIds : string[]) : Promise<string[]> {
+    try {
+        const res = await childProcessAsync.spawn("docker", [
+            "inspect", "--type", "container", "--format", "{{.HostConfig.RestartPolicy.Name}}", ...containerIds,
+        ], {
+            encoding: "utf-8",
+        });
+        const policies = res.stdout?.toString().trim().split("\n") ?? [];
+        // Docker reports "no" (or nothing, on old versions) without a restart policy
+        return policies.length === containerIds.length
+            ? containerIds.filter((_, i) => [ "no", "", "on-failure" ].includes(policies[i].trim()))
+            : [];
+    } catch (e) {
+        log.debug("stack", `Could not read restart policies: ${e}`);
+        return [];
+    }
+}
+
 export class Stack {
 
     name: string;
@@ -253,9 +278,11 @@ export class Stack {
             let runningCount = 0;
             let exitedCount = 0;
             let createdCount = 0;
+            let notStartedCount = 0;
             let ignoredRunningCount = 0;
             let ignoredExitedCount = 0;
             let unhealthy = false;
+            const cleanExits : string[] = [];
             this._recreateNecessary = false;
 
             for (let line of lines) {
@@ -293,18 +320,29 @@ export class Stack {
                             ignoredExitedCount++;
                         } else {
                             exitedCount++;
+                            if (serviceInfo.ExitCode === 0) {
+                                cleanExits.push(serviceInfo.ID);
+                            }
                         }
                     } else if (serviceInfo.State === "created") {
                         createdCount++;
+                        if (!ignoreStatus) {
+                            notStartedCount++;
+                        }
                     }
 
-                    if (serviceInfo.Health === "unhealthy") {
+                    // A stopped container keeps its last health result
+                    if (serviceInfo.Health === "unhealthy" && serviceInfo.State === "running" && !ignoreStatus) {
                         unhealthy = true;
                     }
                 }
             }
 
-            if (runningCount > 0 && exitedCount > 0) {
+            if (runningCount > 0 && cleanExits.length > 0) {
+                exitedCount -= (await finishedOneShots(cleanExits)).length;
+            }
+
+            if (runningCount > 0 && exitedCount + notStartedCount > 0) {
                 this._status = RUNNING_AND_EXITED;
             } else if (runningCount > 0) {
                 this._status = RUNNING;
@@ -583,6 +621,29 @@ export class Stack {
         return exitCode;
     }
 
+    /**
+     * Deploy a transferred stack the way it ran on its source: every container is created (so images are pulled and
+     * problems show before the source is removed), but only the given services start.
+     * @param socket Client socket
+     * @param services Services to start, may be empty
+     */
+    async deployServices(socket : DockgeSocket, services : string[]) : Promise<void> {
+        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        this.prepareBindMounts(socket);
+        await this.preparePlatform(socket);
+        const commands = [[ "create" ]];
+        if (services.length > 0) {
+            commands.push([ "up", "-d", "--no-deps", ...services ]);
+        }
+        for (const [ command, ...args ] of commands) {
+            const { exitCode, output } = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions(command, ...args), this.path);
+            if (exitCode !== 0) {
+                throw composeFailure("Failed to deploy, please check the terminal output for more information.", output);
+            }
+        }
+        ImageUpdateChecker.INSTANCE.recheckInBackground(this.server, this);
+    }
+
     async delete(socket: DockgeSocket) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("down", "--remove-orphans"), this.path);
@@ -660,7 +721,12 @@ export class Stack {
         let statusList = await Stack.getStatusList();
         let status = statusList.get(this.name);
 
-        if (status) {
+        if (status === EXITED) {
+            // At least one container exited. Look closer, as the stack list does: finished one-time containers and
+            // services labelled dockge.status.ignore=true don't make a running stack "exited"
+            this._status = status;
+            await this.updateData();
+        } else if (status) {
             this._status = status;
         } else {
             this._status = UNKNOWN;
@@ -735,6 +801,7 @@ export class Stack {
         }
 
         let composeList = JSON.parse(res.stdout.toString());
+        const unhealthyProjects = await this.getUnhealthyProjects();
 
         for (let composeStack of composeList) {
             let stack = stackList.get(composeStack.Name);
@@ -752,8 +819,8 @@ export class Stack {
             stack._configFilePath = composeStack.ConfigFiles;
 
             if (composeStack.Status.startsWith("running")) {
-                // No exited containers at all, nothing more to check.
-                stack._status = RUNNING;
+                // No exited containers at all, only the health is left to check ("compose ls" doesn't tell).
+                stack._status = unhealthyProjects.has(composeStack.Name) ? UNHEALTHY : RUNNING;
             } else {
                 // Fall back to the slower, per-service check so that services labelled
                 // dockge.status.ignore=true don't drag the stack's status down (see updateData()).
@@ -762,6 +829,27 @@ export class Stack {
         }
 
         return stackList;
+    }
+
+    /**
+     * Compose projects with a running container whose health check fails, except services labelled
+     * dockge.status.ignore=true. One docker call for all stacks.
+     * @returns Project names; none when Docker can't tell
+     */
+    protected static async getUnhealthyProjects() : Promise<Set<string>> {
+        try {
+            const res = await childProcessAsync.spawn("docker", [
+                "ps", "--filter", "health=unhealthy",
+                "--format", `{{.Label "com.docker.compose.project"}}\t{{.Label "${LABEL_STATUS_IGNORE}"}}`,
+            ], {
+                encoding: "utf-8",
+            });
+            const rows = (res.stdout?.toString() ?? "").split("\n").map((line) => line.split("\t"));
+            return new Set(rows.filter(([ project, ignore ]) => project && ignore?.trim() !== "true").map(([ project ]) => project));
+        } catch (e) {
+            log.debug("stack", `Could not read unhealthy containers: ${e}`);
+            return new Set();
+        }
     }
 
     /**
@@ -1007,15 +1095,21 @@ export class Stack {
         // The pulled images are now the registry's: clear the stack's "update available"
         ImageUpdateChecker.INSTANCE.recheckInBackground(this.server, this);
 
-        // If the stack is not running, we don't need to restart it
         await this.updateStatus();
         log.debug("update", "Status: " + this.status);
+        let upArgs = [ "--remove-orphans" ];
         if (this.status !== RUNNING) {
-            return exitCode;
+            const services = (await this.servicesByUse()).inUse;
+            // If the stack is not running, we don't need to restart it
+            if (services.length === 0) {
+                return exitCode;
+            }
+            // Partly stopped: a stopped service stays stopped, also when a running one depends on it
+            upArgs = [ "--no-deps", ...services ];
         }
 
         this.prepareBindMounts(socket);
-        const up = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
+        const up = await Terminal.execWithOutput(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", ...upArgs), this.path);
         exitCode = up.exitCode;
         if (exitCode !== 0) {
             throw composeFailure("Failed to restart, please check the terminal output for more information.", up.output);
@@ -1026,6 +1120,28 @@ export class Stack {
         await this.pruneDanglingImages();
 
         return exitCode;
+    }
+
+    /**
+     * Splits the stack's services by whether they are in use: those with a container that is up, plus (in a stack that
+     * has any up) finished one-time jobs, so that a migration also runs on an update or a transfer
+     * @returns Service names. "stopped" has the other services that have a container; both are empty without containers
+     */
+    async servicesByUse() : Promise<{ inUse : string[], stopped : string[] }> {
+        const res = await childProcessAsync.spawn("docker", this.getComposeOptions("ps", "--all", "--format", "json"), {
+            cwd: this.path,
+            encoding: "utf-8",
+        });
+        const containers = (res.stdout?.toString() ?? "").split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+        const up = containers.filter((c) => [ "running", "restarting", "paused" ].includes(c.State));
+        const cleanExits = up.length === 0 ? [] : containers.filter((c) => c.State === "exited" && c.ExitCode === 0).map((c) => c.ID);
+        const finished = cleanExits.length > 0 ? await finishedOneShots(cleanExits) : [];
+        const inUse = new Set<string>(containers.filter((c) => up.includes(c) || finished.includes(c.ID)).map((c) => c.Service));
+        const stopped = new Set<string>(containers.map((c) => c.Service).filter((service) => !inUse.has(service)));
+        return {
+            inUse: [ ...inUse ],
+            stopped: [ ...stopped ],
+        };
     }
 
     /**

@@ -267,7 +267,7 @@ export default {
 
     computed: {
         activeNum() {
-            return this.getStatusNum("active");
+            return this.getStatusNum("active") + this.getStatusNum("unhealthy");
         },
         inactiveNum() {
             return this.getStatusNum("inactive");

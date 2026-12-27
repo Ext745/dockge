@@ -15,7 +15,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 ## ⭐ Features
 
 **Stacks and compose files**
-- 🧑‍💼 Create, edit, start, stop, restart, update and delete `compose.yaml` stacks
+- 🧑‍💼 Create, edit, start, stop, restart, update and delete `compose.yaml` stacks; Delete lists what goes and what stays, and asks for the stack's name
 - 🎛️ Start, stop and restart each service of a stack on its own; every service card shows its restart policy, with what it does after a reboot
 - 📙 File based: your compose files stay on your drive as usual, and plain `docker compose` keeps working on them
 - ⌨️ Compose editor with `.env` and `compose.override.yaml`, form editors that change only what you edited, a full-screen mode, and **Format** / "Format on save"
@@ -50,7 +50,7 @@ This is **Ext745/dockge**, a fork of [darthrater78/dockge](https://github.com/da
 - 🗺️ Network map (Agent Maintenance → Networks): which stacks share each network, with its subnet, gateway and each container's IP address
 - 🛡️ "Prune all" keeps the images and volumes your stacks use, even for a stack that is down or runs only on demand
 - 🧹 Dangling images are pruned after each Update
-- 🙈 `dockge.status.ignore=true` label leaves a service out of its stack's status
+- 🙈 `dockge.status.ignore=true` label leaves a service out of its stack's status; one-time containers that finished cleanly (a migration, say) are left out by themselves
 
 **Phone and desktop**
 - 📱 A phone layout built around one job: find a stack, open it, edit it or act on it, and watch its logs, with the actions at the bottom of the screen
@@ -451,6 +451,7 @@ Full notes for each release are on [GitHub Releases](https://github.com/Ext745/d
 
 | Version | Date | Type | What changed |
 |---|---|---|---|
+| [2.15.0](https://github.com/Ext745/dockge/releases/tag/v2.15.0) | 2026-12-26 | Fix / Security | Update no longer skips stacks with a finished one-time container or a stopped service; Transfer keeps file owners, permissions and links, stops everything before copying, and leaves stopped services stopped; "partial" and "unhealthy" stack statuses; delete dialog lists what goes and asks for the stack name; number and long-form ports on service cards; Node.js 22.24.0 and dependency security fixes |
 | [2.14.0](https://github.com/Ext745/dockge/releases/tag/v2.14.0) | 2026-12-08 | Feature | Network map and shared proxy network; stack file backups with restore; opt-in CPU platform per stack with QEMU; restart policy on service cards; stopped services show "exited"; Docker calls that hang time out; every failed request answers |
 | [2.13.2](https://github.com/Ext745/dockge/releases/tag/v2.13.2) | 2026-12-08 | Fix | Registry logins page was blank with two or more agents; Image updates help points to Registry logins |
 | [2.13.1](https://github.com/Ext745/dockge/releases/tag/v2.13.1) | 2026-12-05 | Fix | Registry logins page uses the same styling as the other settings pages |
@@ -490,7 +491,9 @@ Full notes for each release are on [GitHub Releases](https://github.com/Ext745/d
 - **This fork** was also written by Claude Code, and ports work from other forks:
   - [hamphh/dockge](https://github.com/hamphh/dockge) 1.2: Agent Maintenance, the ignore-status label, full-screen editor, stack-list filter ([PORTING.md](PORTING.md) has the details and what was left out on purpose)
   - [NekoSuneProjectsForks/dockge](https://github.com/NekoSuneProjectsForks/dockge): node-to-node transfer (with data), the interactive progress terminal, the CPU platform switcher, and Docker call timeouts
-  - [ethanpil/dockge-mod](https://github.com/ethanpil/dockge-mod): registry logins, the network map and shared proxy network, stack file backups, the restart policy on service cards, and fixes from its code review
+  - [ethanpil/dockge-mod](https://github.com/ethanpil/dockge-mod): registry logins, the network map and shared proxy network, stack file backups, the restart policy on service cards, the delete dialog that asks for the stack name, and fixes from its code review
+  - [vidaniello/dockge](https://github.com/vidaniello/dockge): the idea that a cleanly finished one-time container doesn't make its stack "exited"
+  - Manoj7ar's pull requests to louislam/dockge ([#1019](https://github.com/louislam/dockge/pull/1019), [#1020](https://github.com/louislam/dockge/pull/1020)): number and long-form ports, and variables inside them
   - [Lorwell/dockge](https://github.com/Lorwell/dockge): the raw-keystroke host console
   - [finder39/dockge](https://github.com/finder39/dockge): the REST API framework (via darthrater78)
 

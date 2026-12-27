@@ -1,6 +1,6 @@
 {
     "name": "dockge",
-    "version": "2.14.0",
+    "version": "2.15.0",
     "repository": {
         "type": "git",
         "url": "https://github.com/Ext745/dockge.git"
@@ -48,13 +48,14 @@
         "jwt-decode": "~3.1.2",
         "knex": "~2.5.1",
         "limiter-es6-compat": "~2.1.2",
-        "mysql2": "~3.23.1",
+        "mysql2": "~3.27.0",
         "notp": "~2.0.3",
         "promisify-child-process": "~4.1.2",
         "redbean-node": "~0.3.3",
         "semver": "^7.7.1",
         "socket.io": "~4.8.1",
         "socket.io-client": "~4.8.1",
+        "tar": "~8.1.9",
         "timezones-list": "~3.0.3",
         "ts-command-line-args": "~2.5.1",
         "tsx": "~4.23.15",
@@ -108,7 +109,18 @@
         "xterm-addon-web-links": "~0.9.0"
     },
     "overrides": {
-        "tar": "^7.5.22",
+        "@louislam/sqlite3": {
+            "tar": "^7.5.24"
+        },
+        "@mapbox/node-pre-gyp": {
+            "tar": "^7.5.24"
+        },
+        "node-gyp": {
+            "tar": "^7.5.24"
+        },
+        "cacache": {
+            "tar": "^7.5.24"
+        },
         "lodash": "^4.18.1",
         "glob": "^14.0.3",
         "minimatch": "^11.0.3",

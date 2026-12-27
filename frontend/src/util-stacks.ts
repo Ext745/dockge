@@ -1,4 +1,4 @@
-import { CREATED_FILE, CREATED_STACK, EXITED, RUNNING, UNKNOWN } from "../../common/util-common";
+import { CREATED_FILE, CREATED_STACK, EXITED, isUp, RUNNING, RUNNING_AND_EXITED, UNHEALTHY, UNKNOWN } from "../../common/util-common";
 import { hostPort, hostPortNumbers } from "../../common/compose-ports";
 
 /**
@@ -6,7 +6,7 @@ import { hostPort, hostPortNumbers } from "../../common/compose-ports";
  */
 
 // Stacks sort by status in this order, then by name
-const STATUS_ORDER = [ RUNNING, EXITED, CREATED_STACK, CREATED_FILE, UNKNOWN ];
+const STATUS_ORDER = [ RUNNING, UNHEALTHY, RUNNING_AND_EXITED, EXITED, CREATED_STACK, CREATED_FILE, UNKNOWN ];
 
 /**
  * @param {object} stack A stack from $root.completeStackList
@@ -101,7 +101,7 @@ export function stackUrl(stack) : string {
 function portUsers(stacks) : Record<string, Map<number, string[]>> {
     const users : Record<string, Map<number, string[]>> = {};
     for (const stack of stacks) {
-        if (stack.status !== RUNNING) {
+        if (!isUp(stack.status)) {
             continue;
         }
         const byPort = users[stack.endpoint || "current"] ??= new Map();

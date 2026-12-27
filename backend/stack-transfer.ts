@@ -23,15 +23,17 @@
 import fs, { promises as fsAsync } from "fs";
 import path from "path";
 import * as tar from "tar";
+import { fileURLToPath } from "url";
 import childProcessAsync from "./child-process";
 import { DockgeServer } from "./dockge-server";
 import { Stack } from "./stack";
 import { log } from "./log";
-import { RUNNING } from "../common/util-common";
-import { hostPathOf, tarGzDirAsRoot } from "./root-helper";
+import { acceptedComposeFileNames, acceptedComposeOverrideFileNames } from "../common/util-common";
+import { extractTarGzAsRoot, hostPathOf, tarGzDirAsRoot } from "./root-helper";
 
 export const TRANSFER_DIR = ".dockge-transfer";
 const HELPER_IMAGE = "alpine:latest";
+const UNPACK_SCRIPT = fileURLToPath(new URL("../extra/unpack-transfer.mjs", import.meta.url));
 const HELPER_TIMEOUT = 6 * 60 * 60 * 1000;
 const STACK_OP_TIMEOUT = 10 * 60 * 1000;
 
@@ -130,10 +132,30 @@ export async function removeTransferDir(stackDir : string) : Promise<void> {
     }
 }
 
+interface RunningContainer {
+    id : string;
+    service : string;
+}
+
+/**
+ * @param stack The stack
+ * @returns Its containers that are up now (running, restarting or paused), whatever its other services do
+ */
+async function runningContainers(stack : Stack) : Promise<RunningContainer[]> {
+    const res = await docker(stack.getComposeOptions("ps", "--format", "json"), stack.fullPath, { timeout: 60000 });
+    return (res.stdout?.toString() || "").split("\n").filter((line) => line.trim()).map((line) => {
+        const container = JSON.parse(line);
+        return {
+            id: container.ID,
+            service: container.Service,
+        };
+    });
+}
+
 /** Restart a stack's containers that the transfer stopped for a consistent copy. */
-export async function restartStackCompose(stack : Stack) : Promise<void> {
+async function restartContainers(stack : Stack, containers : RunningContainer[]) : Promise<void> {
     try {
-        await docker(stack.getComposeOptions("start"), stack.fullPath, { timeout: STACK_OP_TIMEOUT });
+        await docker([ "start", ...containers.map((c) => c.id) ], undefined, { timeout: STACK_OP_TIMEOUT });
     } catch (e) {
         log.warn("transfer", `[${stack.name}] failed to restart source stack: ${e instanceof Error ? e.message : e}`);
     }
@@ -154,37 +176,33 @@ async function packFolder(stackDir : string) : Promise<Buffer> {
             log.warn("transfer", `root helper pack failed (${e instanceof Error ? e.message : e}); packing in-process (best effort)`);
         }
     }
-    const chunks : Buffer[] = [];
-    await new Promise<void>((resolve, reject) => {
-        const stream = tar.c({
-            gzip: { level: 6 },
-            cwd: stackDir,
-            portable: false, // keep uid/gid
-        }, [ "." ]);
-        stream.on("data", (chunk : Buffer) => chunks.push(chunk));
-        stream.on("error", reject);
-        stream.on("end", () => resolve());
-    });
-    return Buffer.concat(chunks);
+    const stream = tar.create({
+        gzip: { level: 6 },
+        cwd: stackDir,
+        portable: false, // keep uid/gid
+        preservePaths: true, // keep the "/" of absolute links; the entries themselves are all relative
+    }, [ "." ]);
+    return Buffer.from(await new Response(stream).arrayBuffer());
 }
 
 /**
  * Source side: stop the stack (consistent data), dump named volumes and bind mounts outside the
  * stack folder, then pack everything into a .tar.gz buffer.
- * @returns the archive buffer, whether the stack was running (so a failed transfer can restart it),
+ * @returns the archive buffer, the services that were running (so a failed transfer can restart them),
  *          and the manifest (what was copied / skipped)
  */
-export async function createStackArchive(server : DockgeServer, stack : Stack) : Promise<{ contentBuffer : Buffer, wasRunning : boolean, manifest : TransferManifest }> {
+export async function createStackArchive(server : DockgeServer, stack : Stack) : Promise<{ contentBuffer : Buffer, runningServices : string[], manifest : TransferManifest }> {
     const stackDir = stack.fullPath;
     const stacksDir = path.resolve(server.stacksDir);
 
-    await stack.updateStatus();
-    const wasRunning = stack.status === RUNNING;
-    if (wasRunning) {
-        await docker(stack.getComposeOptions("stop"), stackDir, { timeout: STACK_OP_TIMEOUT });
-    }
-
+    // Any running container can be writing to the data, so stop them all even when the stack as a whole isn't
+    // "running" (one of its services is stopped or unhealthy)
+    const running = await runningContainers(stack);
     try {
+        if (running.length > 0) {
+            await docker(stack.getComposeOptions("stop"), stackDir, { timeout: STACK_OP_TIMEOUT });
+        }
+
         const config = await resolvedConfig(stack);
         const manifest : TransferManifest = {
             version: 2,
@@ -260,12 +278,12 @@ export async function createStackArchive(server : DockgeServer, stack : Stack) :
         const contentBuffer = await packFolder(stackDir);
         await removeTransferDir(stackDir);
         return { contentBuffer,
-            wasRunning,
+            runningServices: [ ...new Set(running.map((c) => c.service)) ],
             manifest };
     } catch (e) {
         await removeTransferDir(stackDir).catch(() => {});
-        if (wasRunning) {
-            await restartStackCompose(stack);
+        if (running.length > 0) {
+            await restartContainers(stack, running);
         }
         throw e;
     }
@@ -282,18 +300,36 @@ export function archiveFormat(buf : Buffer) : "tar.gz" | "zip" | "unknown" {
     return "unknown";
 }
 
-/** Extract a .tar.gz buffer into targetDir. tar refuses absolute paths and ".." entries (no zip-slip). */
-export async function extractTarGz(buf : Buffer, targetDir : string) : Promise<void> {
+/**
+ * Extract a .tar.gz buffer into targetDir, keeping ownership. tar refuses absolute paths and ".." entries (no zip-slip).
+ * @returns human readable notes
+ */
+export async function extractTarGz(buf : Buffer, targetDir : string) : Promise<string[]> {
     await fsAsync.mkdir(targetDir, { recursive: true });
-    const tmp = path.join(targetDir, `.incoming-${Date.now()}.tar.gz`);
+    const archive = `.incoming-${Date.now()}.tar.gz`;
+    const tmp = path.join(targetDir, archive);
     await fsAsync.writeFile(tmp, buf);
+    const isRoot = process.getuid?.() === 0;
     try {
-        await tar.x({
-            file: tmp,
-            cwd: targetDir,
-            // restore ownership only when Dockge runs as root; a PUID/PGID Dockge can't chown
-            preserveOwner: process.getuid?.() === 0,
+        if (!isRoot && await hostPathOf(targetDir)) {
+            // No fallback: without the owners a database couldn't read its own files on this node
+            await extractTarGzAsRoot(targetDir, archive, [ ...acceptedComposeFileNames, ...acceptedComposeOverrideFileNames, ".env" ], TRANSFER_DIR);
+            return [];
+        }
+        // In a process of its own: the umask would take write access for the group and others off the app's files, and
+        // clearing it here would also change files the server writes meanwhile
+        const options = JSON.stringify({
+            dir: targetDir,
+            archive,
+            // Only root can give files to another user
+            keepOwner: isRoot,
+            stagedDir: TRANSFER_DIR,
         });
+        await childProcessAsync.spawn(process.execPath, [ UNPACK_SCRIPT, options ], {
+            encoding: "utf-8",
+            timeout: HELPER_TIMEOUT,
+        });
+        return isRoot ? [] : [ "File ownership was not kept: Dockge on this node isn't root and doesn't run in a container" ];
     } finally {
         await fsAsync.rm(tmp, { force: true });
     }

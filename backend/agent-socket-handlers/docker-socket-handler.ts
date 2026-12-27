@@ -11,6 +11,7 @@ import AdmZip from "adm-zip";
 import { findPortConflicts } from "../port-conflicts";
 import { validateCompose } from "../compose-validate";
 import { archiveFormat, createStackArchive, extractTarGz, restoreStackData } from "../stack-transfer";
+import { removeDir } from "../root-helper";
 import { ImageUpdateChecker } from "../image-update-checker";
 import { Settings } from "../settings";
 import { RegistryLogins } from "../registry-login";
@@ -88,13 +89,18 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 // Stops the stack for a consistent copy, dumps named volumes and bind mounts outside
                 // the stack folder, then packs it all (ownership kept) into a .tar.gz. The caller
                 // (transferStack) restarts the source if the transfer later fails and it was running.
-                const { contentBuffer, wasRunning, manifest } = await createStackArchive(server, stack);
+                // Before the export stops them
+                const { inUse, stopped } = await stack.servicesByUse();
+                const { contentBuffer, runningServices, manifest } = await createStackArchive(server, stack);
 
                 callbackResult({
                     ok: true,
                     stackName: stack.name,
                     contentBase64: contentBuffer.toString("base64"),
-                    wasRunning,
+                    wasRunning: runningServices.length > 0,
+                    runningServices,
+                    // Only when the target shouldn't simply start everything
+                    ...(inUse.length === 0 || stopped.length > 0 ? { startServices: inUse } : {}),
                     volumes: manifest.volumes.length,
                     externalMounts: manifest.external.length,
                     skipped: manifest.skipped,
@@ -117,6 +123,13 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Invalid stack name");
                 }
 
+                // "deploy" is true, or { startServices } to start only those (nodes on 2.14.0 or older take that as true)
+                const startServices = typeof deploy === "object" && deploy !== null ? (deploy as { startServices? : unknown }).startServices : undefined;
+                if (startServices !== undefined && !(Array.isArray(startServices)
+                    && startServices.every((s) => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(s)))) {
+                    throw new ValidationError("Invalid list of services to start");
+                }
+
                 const targetDir = path.join(server.stacksDir, stackName);
                 if (await fileExists(targetDir)) {
                     throw new ValidationError("A stack with this name already exists on the target node.");
@@ -134,8 +147,8 @@ export class DockerSocketHandler extends AgentSocketHandler {
                         // outside the folder. tar refuses absolute paths and ".." entries, so
                         // extraction stays inside root; restoreStackData then recreates the volumes
                         // and outside mounts, never overwriting data already on this node.
-                        await extractTarGz(buf, root);
-                        notes = await restoreStackData(server, root);
+                        const extractNotes = await extractTarGz(buf, root);
+                        notes = [ ...extractNotes, ...await restoreStackData(server, root) ];
                     } else if (format === "zip") {
                         // Archive from an older Dockge node (stack folder only). Extract each entry
                         // manually with zip-slip protection so a malicious archive cannot write
@@ -162,10 +175,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     // extraction can leave a partial folder behind - remove
                     // it so it doesn't block a retry of this import via the
                     // "already exists on target node" check above.
-                    await fsAsync.rm(root, {
-                        recursive: true,
-                        force: true,
-                    });
+                    await removeDir(root);
                     throw extractError;
                 }
 
@@ -174,7 +184,11 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 if (Boolean(deploy)) {
                     const stack = await Stack.getStack(server, stackName);
                     try {
-                        await stack.deploy(socket);
+                        if (startServices) {
+                            await stack.deployServices(socket, startServices);
+                        } else {
+                            await stack.deploy(socket);
+                        }
                         server.sendStackList();
                         stack.joinCombinedTerminal(socket);
                     } catch (deployError) {
@@ -192,10 +206,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                             // Best-effort: if compose down also fails, still
                             // fall back to removing the folder so a retry
                             // isn't blocked by the "already exists" check.
-                            await fsAsync.rm(root, {
-                                recursive: true,
-                                force: true,
-                            });
+                            await removeDir(root);
                         }
                         server.sendStackList();
                         throw deployError;

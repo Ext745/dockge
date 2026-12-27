@@ -1,7 +1,7 @@
 /*
  * Common utilities for backend and frontend
  */
-import yaml, { Document, Pair, Scalar } from "yaml";
+import yaml, { Document, isCollection, isPair, isScalar } from "yaml";
 import { DotenvParseOutput } from "dotenv";
 
 // Init dayjs
@@ -69,6 +69,14 @@ export function statusName(status : number) : string {
     }
 }
 
+/**
+ * @param status Status of a stack
+ * @returns Whether all of it is up; a failing health check doesn't change that
+ */
+export function isUp(status : number) : boolean {
+    return status === RUNNING || status === UNHEALTHY;
+}
+
 export function statusNameShort(status : number) : string {
     switch (status) {
         case CREATED_FILE:
@@ -79,6 +87,10 @@ export function statusNameShort(status : number) : string {
             return "active";
         case EXITED:
             return "exited";
+        case RUNNING_AND_EXITED:
+            return "partially";
+        case UNHEALTHY:
+            return "unhealthy";
         default:
             return "?";
     }
@@ -94,15 +106,17 @@ export function statusColor(status : number) : string {
             return "primary";
         case EXITED:
             return "danger";
+        case RUNNING_AND_EXITED:
+            return "warning";
+        case UNHEALTHY:
+            return "danger";
         default:
             return "secondary";
     }
 }
 
-// Ported from hamphh/dockge 1.2 for the stack-list category filter dropdown. Unlike
-// statusName()/statusNameShort()/statusColor() above (kept as-is, still used by Uptime.vue's
-// status pill), this covers all 6 status constants including UNHEALTHY and
-// RUNNING_AND_EXITED, which those switch statements don't distinguish.
+// Ported from hamphh/dockge 1.2 for the stack-list category filter dropdown. Its labels are the ones
+// statusNameShort() above gives the status pills; the pills keep their own colours (statusColor()).
 export class StackStatusInfo {
 
     private static INFOS_BY_ID = new Map<number, StackStatusInfo>();
@@ -399,10 +413,39 @@ function copyYAMLCommentsItems(items: any, srcItems: any) {
     }
 }
 
+/** A port in compose's long syntax */
+export interface DockerPortObject {
+    target? : number | string;
+    published? : number | string;
+    host_ip? : string;
+    protocol? : string;
+}
+
+/**
+ * @param input One item of a service's ports list
+ * @returns The same port in short syntax, e.g. "127.0.0.1:8080:80/tcp"
+ */
+function shortPortSyntax(input : string | number | DockerPortObject) : string {
+    if (!input || typeof input !== "object") {
+        return String(input ?? "");
+    }
+    const target = String(input.target ?? "");
+    const published = String(input.published ?? "");
+    let entry = target;
+    if (published) {
+        entry = `${published}:${target || published}`;
+        if (input.host_ip) {
+            entry = `${input.host_ip}:${entry}`;
+        }
+    }
+    return input.protocol ? `${entry}/${input.protocol}` : entry;
+}
+
 /**
  * Possible Inputs:
  * ports:
  *   - "3000"
+ *   - 3000
  *   - "3000-3005"
  *   - "8000:8000"
  *   - "9090-9091:8080-8081"
@@ -412,14 +455,15 @@ function copyYAMLCommentsItems(items: any, srcItems: any) {
  *   - "127.0.0.1:5000-5010:5000-5010"
  *   - "0.0.0.0:8080->8080/tcp"
  *   - "6060:6060/udp"
- * @param input
+ *   - { target: 80, published: 8080, host_ip: "127.0.0.1", protocol: "tcp" }
+ * @param input Short syntax (a string or a plain number) or compose's long syntax
  * @param hostname
  */
-export function parseDockerPort(input : string, hostname : string) {
+export function parseDockerPort(input : string | number | DockerPortObject, hostname : string) {
     let port;
     let display;
 
-    const parts = input.split("/");
+    const parts = shortPortSyntax(input).split("/");
     let part1 = parts[0];
     let protocol = parts[1] || "tcp";
 
@@ -521,38 +565,23 @@ export function envsubst(string : string, variables : LooseObject) : string {
  */
 export function envsubstYAML(content : string, env : DotenvParseOutput) : string {
     const doc = yaml.parseDocument(content);
-    if (doc.contents) {
-        // @ts-ignore
-        for (const item of doc.contents.items) {
-            traverseYAML(item, env);
-        }
-    }
+    traverseYAML(doc.contents, env);
     return doc.toString();
 }
 
 /**
- * Used for envsubstYAML(...)
- * @param pair
+ * Used for envsubstYAML(...): substitutes every string value under a node, at any depth
+ * @param node
  * @param env
  */
-function traverseYAML(pair : Pair, env : DotenvParseOutput) : void {
-    // @ts-ignore
-    if (pair.value && pair.value.items) {
-        // @ts-ignore
-        for (const item of pair.value.items) {
-            if (item instanceof Pair) {
-                traverseYAML(item, env);
-            } else if (item instanceof Scalar) {
-                let value = item.value as unknown;
-
-                if (typeof(value) === "string") {
-                    item.value = envsubst(value, env);
-                }
-            }
+function traverseYAML(node : unknown, env : DotenvParseOutput) : void {
+    if (isPair(node)) {
+        traverseYAML(node.value, env);
+    } else if (isCollection(node)) {
+        for (const item of node.items) {
+            traverseYAML(item, env);
         }
-    // @ts-ignore
-    } else if (pair.value && typeof(pair.value.value) === "string") {
-        // @ts-ignore
-        pair.value.value = envsubst(pair.value.value, env);
+    } else if (isScalar(node) && typeof(node.value) === "string") {
+        node.value = envsubst(node.value, env);
     }
 }

@@ -4,6 +4,12 @@
 FROM ghcr.io/darthrater78/dockge:build-healthcheck@sha256:4e310ebaba4427578205f8b42bb775909d2aad906c433be68e7c0333779dee1d AS build_healthcheck
 
 ############################################
+# Node.js binary, newer than the one in the base image (same Debian release)
+# Remove this stage once the base image ships this version or later
+############################################
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node
+
+############################################
 # Build
 ############################################
 # Pinned by digest: bump after each docker-base.yml run (Dependabot proposes it weekly)
@@ -24,6 +30,7 @@ RUN apt-get update && apt-get upgrade --yes --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # App files stay root-owned, so the user Dockge switches to (PUID) can't modify the code root starts
 COPY --from=build_healthcheck /app/extra/healthcheck /app/extra/healthcheck
 COPY --from=build /app/node_modules /app/node_modules

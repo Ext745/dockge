@@ -538,8 +538,35 @@
                 @restored="loadStack"
             />
 
-            <BModal v-model="showDeleteDialog" :cancelTitle="$t('cancel')" :okTitle="$t('deleteStack')" okVariant="danger" @ok="deleteDialog">
-                {{ $t("deleteStackMsg") }}
+            <BModal
+                v-model="showDeleteDialog"
+                :title="$t('deleteStackTitle', [ stack.name ])"
+                :cancelTitle="$t('cancel')"
+                :okTitle="$t('deleteStack')"
+                okVariant="danger"
+                :okDisabled="deleteConfirmName !== stack.name"
+                @ok="deleteDialog"
+            >
+                <p>{{ $t("deleteStackMsg") }} <strong>{{ $t("deleteStackNoUndo") }}</strong></p>
+                <p class="mb-1">{{ $t("deleteStackDeletes") }}</p>
+                <ul>
+                    <li>{{ $t("deleteStackFolder") }}</li>
+                    <li>{{ $t("deleteStackData") }}</li>
+                    <li>{{ $t("deleteStackBackups") }}</li>
+                    <li>{{ $t("deleteStackContainers") }}</li>
+                </ul>
+                <p>{{ $t("deleteStackKeeps") }}</p>
+                <label for="delete-confirm-name" class="form-label">{{ $t("deleteStackTypeName", [ stack.name ]) }}</label>
+                <input
+                    id="delete-confirm-name"
+                    v-model="deleteConfirmName"
+                    type="text"
+                    class="form-control"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    @keydown.enter.prevent
+                />
             </BModal>
 
             <!-- Transfer Dialog -->
@@ -583,7 +610,7 @@ import {
     copyYAMLComments, envsubstYAML,
     getCombinedTerminalName,
     getComposeTerminalName,
-    RUNNING,
+    isUp,
     isNetworkName
 } from "../../../common/util-common";
 import { BModal, BDropdown, BDropdownItem, BDropdownDivider } from "bootstrap-vue-next";
@@ -713,6 +740,8 @@ export default {
             isEditMode: false,
             submitted: false,
             showDeleteDialog: false,
+            // What the user typed in the delete dialog: Delete needs the stack name
+            deleteConfirmName: "",
             showTransferDialog: false,
             transferTarget: "",
             showBackups: false,
@@ -889,7 +918,7 @@ export default {
         },
 
         active() {
-            return this.status === RUNNING;
+            return isUp(this.status);
         },
 
         terminalName() {
@@ -923,6 +952,12 @@ export default {
         },
     },
     watch: {
+        showDeleteDialog(shown) {
+            if (shown) {
+                this.deleteConfirmName = "";
+            }
+        },
+
         // A new stack's agent picker: show that agent's platform
         endpoint() {
             if (this.isAdd) {

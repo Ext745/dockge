@@ -13,7 +13,7 @@
                         <font-awesome-icon icon="rotate" class="me-1" />{{ restartPolicyLabel }}
                     </span>
 
-                    <template v-for="port in (ports ?? envsubstService.ports)" :key="port">
+                    <template v-for="(port, index) in (ports ?? envsubstService.ports)" :key="index">
                         <a v-if="parsePort(port).url" :href="parsePort(port).url" target="_blank" rel="noopener">
                             <span class="badge me-1 bg-secondary">{{ parsePort(port).display }}</span>
                         </a>

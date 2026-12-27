@@ -104,7 +104,7 @@
 </template>
 
 <script>
-import { CREATED_FILE, CREATED_STACK, EXITED, RUNNING, statusColor, statusNameShort } from "../../../common/util-common";
+import { CREATED_FILE, CREATED_STACK, EXITED, isUp, statusColor, statusNameShort } from "../../../common/util-common";
 import PortConflictBanner from "./PortConflictBanner.vue";
 import { compareStacks, conflictingPortsByEndpoint, splitPorts, stackPorts, stackUrl } from "../util-stacks";
 
@@ -120,7 +120,7 @@ const remembered = {
 
 const FILTERS = {
     all: () => true,
-    running: (s) => s.status === RUNNING,
+    running: (s) => isUp(s.status),
     exited: (s) => s.status === EXITED,
     inactive: (s) => s.status === CREATED_FILE || s.status === CREATED_STACK,
 };
@@ -161,7 +161,7 @@ export default {
                     visible,
                     hidden,
                     hiddenConflict: hidden.some(port => conflicts.has(port)),
-                    hasConflict: stack.status === RUNNING && ports.some(port => conflicts.has(port)),
+                    hasConflict: isUp(stack.status) && ports.some(port => conflicts.has(port)),
                 });
             }
             return info;
@@ -203,7 +203,7 @@ export default {
                 .map(([ endpoint, stacks ]) => ({
                     endpoint,
                     stacks,
-                    running: stacks.filter(s => s.status === RUNNING).length,
+                    running: stacks.filter(s => isUp(s.status)).length,
                 }))
                 .sort((a, b) => {
                     if (a.endpoint === "current" || b.endpoint === "current") {
@@ -522,6 +522,10 @@ export default {
         background-color: $danger;
     }
 
+    &.status-warning .status-dot {
+        background-color: var(--bs-warning);
+    }
+
     &.status-dark .status-dot {
         background-color: transparent;
         border: 2px solid #6c757d;
@@ -564,6 +568,10 @@ export default {
 
     &.status-danger .status-label {
         color: $danger;
+    }
+
+    &.status-warning .status-label {
+        color: var(--bs-warning);
     }
 
     .meta-item {

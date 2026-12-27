@@ -1,6 +1,7 @@
 import childProcessAsync from "./child-process";
 import { execFile } from "child_process";
 import path from "path";
+import { promises as fsAsync } from "fs";
 import { selfContainerId } from "./self-container";
 import { log } from "./log";
 
@@ -125,7 +126,7 @@ export async function hostPathOf(dir : string) : Promise<string | null> {
  */
 export async function tarGzDirAsRoot(dir : string) : Promise<Buffer> {
     log.info("root-helper", `Reading root-owned files in ${dir} with a helper container (tar.gz)`);
-    const script = "const T = require('/app/node_modules/tar'); T.c({ gzip: true, cwd: '/target', portable: false }, [ '.' ]).pipe(process.stdout);";
+    const script = "const T = require('/app/node_modules/tar'); require('stream').Readable.fromWeb(T.create({ gzip: true, cwd: '/target', portable: false, preservePaths: true }, [ '.' ])).pipe(process.stdout);";
     const args = await helperArgs(dir, true, "node", [ "-e", script ]);
     return new Promise((resolve, reject) => {
         execFile("docker", args, {
@@ -140,6 +141,52 @@ export async function tarGzDirAsRoot(dir : string) : Promise<Buffer> {
             }
         });
     });
+}
+
+/**
+ * Unpack a .tar.gz that lies in a folder into that folder as root, keeping the owner and mode of the app data (the
+ * node-to-node transfer's unpacking step, when Dockge runs as PUID/PGID and can't give files to another user).
+ * What Dockge itself works with (the folder, its compose and .env files, the staged transfer data) becomes Dockge's.
+ * @param dir Folder inside Dockge's container
+ * @param archive File name of the archive in it
+ * @param ownFiles Names of the files directly in the folder that Dockge must own
+ * @param stagedDir Name of the folder with staged transfer data, given to Dockge with everything in it
+ */
+export async function extractTarGzAsRoot(dir : string, archive : string, ownFiles : string[], stagedDir : string) {
+    log.info("root-helper", `Unpacking a transferred stack into ${dir} with a helper container`);
+    const options = JSON.stringify({
+        dir: "/target",
+        archive,
+        keepOwner: true,
+        ownFiles,
+        stagedDir,
+        uid: process.getuid?.(),
+        gid: process.getgid?.(),
+    });
+    await childProcessAsync.spawn("docker", await helperArgs(dir, false, "node", [ "/app/extra/unpack-transfer.mjs", options ]), {
+        encoding: "utf-8",
+        timeout: 6 * 60 * 60 * 1000,
+    });
+}
+
+/**
+ * Remove a folder, with the root helper when it holds files this user can't remove
+ * @param dir Folder inside Dockge's container
+ */
+export async function removeDir(dir : string) {
+    const options = {
+        recursive: true,
+        force: true,
+    };
+    try {
+        await fsAsync.rm(dir, options);
+    } catch (e) {
+        if (!needsRootHelper(e)) {
+            throw e;
+        }
+        await emptyDirAsRoot(dir);
+        await fsAsync.rm(dir, options);
+    }
 }
 
 /**

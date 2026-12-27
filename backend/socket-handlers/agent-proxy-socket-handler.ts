@@ -167,13 +167,23 @@ export class AgentProxySocketHandler extends SocketHandler {
                 // had been running) before surfacing the error.
                 const exportRes = await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "exportStack", stackName);
 
+                // Services stopped on the source stay stopped on the target
+                const deploy = Array.isArray(exportRes.startServices) ? { startServices: exportRes.startServices } : true;
                 let importRes;
                 try {
-                    importRes = await callEndpoint(agentSocket, targetClient, targetEndpoint, "importStack", stackName, exportRes.contentBase64, true);
+                    importRes = await callEndpoint(agentSocket, targetClient, targetEndpoint, "importStack", stackName, exportRes.contentBase64, deploy);
                 } catch (importError) {
                     if (exportRes.wasRunning) {
                         try {
-                            await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "startStack", stackName);
+                            if (Array.isArray(exportRes.runningServices)) {
+                                // Only what was running: a service the user had stopped stays stopped
+                                for (const service of exportRes.runningServices) {
+                                    await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "startService", stackName, service);
+                                }
+                            } else {
+                                // Agent on 2.14.0 or older
+                                await callEndpoint(agentSocket, sourceClient, sourceEndpoint, "startStack", stackName);
+                            }
                         } catch (startError) {
                             log.warn("agent", `Transfer of "${stackName}" failed on import and the source stack could not be restarted: ${startError instanceof Error ? startError.message : startError}`);
                         }

@@ -33,6 +33,11 @@ export default {
         className() {
             let className = `badge rounded-pill bg-${this.color}`;
 
+            if (this.color === "warning") {
+                // White on this light colour is hard to read
+                className += " text-dark";
+            }
+
             if (this.fixedWidth) {
                 className += " fixed-width";
             }
@@ -44,12 +49,12 @@ export default {
 
 <style scoped>
 .badge {
-    min-width: 62px;
+    min-width: 76px;
 
 }
 
 .fixed-width {
-    width: 62px;
+    width: 76px;
     overflow: hidden;
     text-overflow: ellipsis;
 }
